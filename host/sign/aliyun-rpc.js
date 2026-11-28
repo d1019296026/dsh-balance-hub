@@ -1,0 +1,52 @@
+import { createHmac, randomUUID } from 'node:crypto';
+
+const percentEncode = (value) =>
+  encodeURIComponent(String(value))
+    .replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    .replace(/\+/g, '%20')
+    .replace(/%7E/g, '~');
+
+/**
+ * Build a signed Aliyun RPC 1.0 (HMAC-SHA1) GET URL.
+ * Classic BSS OpenAPI (business.aliyuncs.com, 2017-12-14) universally supports HMAC-SHA1.
+ * @param {{
+ *   accessKey: string,
+ *   secretKey: string,
+ *   action: string,
+ *   version: string,
+ *   host?: string,
+ *   timestamp?: string,
+ *   nonce?: string,
+ * }} opts
+ * @returns {string}
+ */
+export function aliyunRpcUrl({
+  accessKey,
+  secretKey,
+  action,
+  version,
+  host = 'business.aliyuncs.com',
+  timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  nonce = randomUUID(),
+}) {
+  const params = {
+    AccessKeyId: accessKey,
+    Action: action,
+    Format: 'JSON',
+    SignatureMethod: 'HMAC-SHA1',
+    SignatureNonce: nonce,
+    SignatureVersion: '1.0',
+    Timestamp: timestamp,
+    Version: version,
+  };
+
+  const canonical = Object.keys(params)
+    .sort()
+    .map((k) => `${percentEncode(k)}=${percentEncode(params[k])}`)
+    .join('&');
+
+  const stringToSign = `GET&%2F&${percentEncode(canonical)}`;
+  const signature = createHmac('sha1', `${secretKey}&`).update(stringToSign, 'utf8').digest('base64');
+
+  return `https://${host}/?${canonical}&Signature=${percentEncode(signature)}`;
+}

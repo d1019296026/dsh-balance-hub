@@ -1,0 +1,4 @@
+- insert:
+    - id: balance-hub
+      name: dsh-balance-hub
+      config: {}

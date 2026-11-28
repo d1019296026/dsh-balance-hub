@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Balance hub",
+    "description": "Shows recharge balances and Coding Plan quotas for DeepSeek, Zhipu (API + Coding Plan), MiniMax (API + Coding Plan), Kimi (API + Coding Plan), Alibaba Bailian, Tencent Hunyuan, Volcano Engine (API + Coding Plan), and Xiaomi MiMo in one sidebar panel. Enter credentials directly in the panel to store them in the DSH credential store, or ask the agent to call balance_query in chat. Turning the plugin off stops every query."
+  }
+}
