@@ -1,0 +1,80 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Balance Hub Index",
+    "zh": "余额总览个人索引"
+  },
+  "description": {
+    "en": "Personal DSH plugin index for dsh-balance-hub.",
+    "zh": "dsh-balance-hub 专用索引源，用于 DSH 原生「发现 / 更新」功能。"
+  },
+  "metadata": {
+    "categories": {
+      "tools": {
+        "title": {
+          "en": "Tools & Quotas",
+          "zh": "余额与配额"
+        }
+      }
+    },
+    "labels": {
+      "official-personal": {
+        "title": {
+          "en": "Author Direct",
+          "zh": "作者直供"
+        }
+      }
+    },
+    "sortKeys": {
+      "updated_at": {
+        "title": {
+          "en": "Updated",
+          "zh": "更新时间"
+        }
+      }
+    }
+  },
+  "plugins": [
+    {
+      "name": "dsh-balance-hub",
+      "title": {
+        "en": "Balance Hub",
+        "zh": "余额总览"
+      },
+      "description": {
+        "en": "Sidebar panel & balance_query tool for 9 AI providers (API balances, Coding Plans, Google Antigravity quotas, customizable scheduled refresh).",
+        "zh": "侧栏「余额」面板与 balance_query 工具：集中查询 9 家 AI 供应商充值余额、Coding Plan、谷歌 Antigravity 配额，支持自定义定时刷新。"
+      },
+      "icon": "./icon.svg",
+      "author": "d1019296026",
+      "homepage": "https://github.com/d1019296026/dsh-balance-hub#readme",
+      "repository": {
+        "url": "https://github.com/d1019296026/dsh-balance-hub"
+      },
+      "metadata": {
+        "category": "tools",
+        "labels": [
+          "official-personal"
+        ],
+        "keywords": [
+          "balance",
+          "quota",
+          "coding-plan",
+          "antigravity"
+        ],
+        "sortKeys": {
+          "updated_at": 1795942208
+        }
+      },
+      "versions": [
+        {
+          "version": "0.2.0",
+          "publishTimestamp": 1795942208,
+          "source": {
+            "type": "npm"
+          }
+        }
+      ]
+    }
+  ]
+}
