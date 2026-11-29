@@ -1,9 +1,27 @@
 {
   "name": "dsh-balance-hub",
-  "version": "0.1.0",
-  "private": true,
+  "version": "0.2.0",
   "type": "module",
-  "description": "Query recharge balances of 8 AI providers in one sidebar panel and via a balance_query tool.",
+  "description": "Query recharge balances and Plan quotas of 9 AI providers (including Coding Plans, Google Antigravity, and scheduled refresh) in one sidebar panel and via a balance_query tool.",
+  "license": "MIT",
+  "author": "d1019296026",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/d1019296026/dsh-balance-hub.git"
+  },
+  "homepage": "https://github.com/d1019296026/dsh-balance-hub#readme",
+  "bugs": {
+    "url": "https://github.com/d1019296026/dsh-balance-hub/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "balance",
+    "quota",
+    "antigravity"
+  ],
   "main": "./index.js",
   "exports": {
     ".": "./index.js",
@@ -20,7 +38,8 @@
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "LICENSE"
   ],
   "dsh": {
     "bundle": {

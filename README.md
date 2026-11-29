@@ -14,7 +14,12 @@
 
 ## 安装与使用
 
-1. 在 DSH 中打开 **Plugins → Add plugin**，选择本插件目录 `dsh-balance-hub`。
+```bash
+# 通过 DSH CLI 安装（npm 包发布后可用）
+dsh plugin add dsh-balance-hub
+```
+
+1. 在 DSH 中打开 **Plugins → Add plugin**，输入 npm 包名 `dsh-balance-hub`、GitHub 仓库 `https://github.com/d1019296026/dsh-balance-hub` 或本地目录 `dsh-balance-hub`。
 2. 启用后，左侧栏会出现「余额」图标，点击打开面板。
 3. 展开对应供应商行即可录入凭据并点击「保存并测试」（谷歌 Antigravity 会在检测到 `dsh-agy-link` 账号池后自动关联）。所有密钥存储在 DSH 凭据库（`balance-hub/<provider>`）中，不会写入配置文件或日志，也不会通过 HTTP 接口或工具结果返回。
 4. 在面板顶部可开启或关闭**定时查询**，支持 5 / 15 / 30 / 60 分钟快捷预设或 1–1440 分钟自定义间隔，配置保存在 `~/.dsh/balance-hub-schedule.json`。
