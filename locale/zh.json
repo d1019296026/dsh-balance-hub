@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "余额总览",
-    "description": "在侧栏「余额」面板集中查看 DeepSeek、智谱（API + Coding Plan）、MiniMax（API + Coding Plan）、Kimi（API + Coding Plan）、阿里百炼、腾讯混元、字节火山（API + Coding Plan）、小米 MiMo 的账户余额与套餐配额；凭据在面板内录入并保存在 DSH 凭据库。也可在对话中让智能体调用 balance_query 工具查询。关闭后不再发起任何查询。"
+    "description": "在侧栏「余额」面板集中查看 DeepSeek、智谱（API + Coding Plan）、MiniMax（API + Coding Plan）、Kimi（API + Coding Plan）、阿里百炼、腾讯混元、字节火山（API + Coding Plan）、小米 MiMo 与谷歌 Antigravity Plan 的账户余额与套餐配额；支持可自定义时间间隔的后台定时查询。凭据在面板内录入并保存在 DSH 凭据库。也可在对话中让智能体调用 balance_query 工具查询。关闭插件或关闭定时开关后不再发起定时查询。"
   }
 }

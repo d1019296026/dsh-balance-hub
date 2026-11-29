@@ -1,11 +1,16 @@
 import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS } from '../host/adapters/index.js';
+import { parseAntigravityPool } from '../host/adapters/antigravity.js';
 import { PROVIDER_ORDER } from '../host/providers.js';
+import { createRegistry } from '../host/registry.js';
+import { registerRoutes } from '../host/routes.js';
+import { clampIntervalMinutes, createScheduler } from '../host/scheduler.js';
 import { redact, resolveBaseUrl, summarize } from '../host/result.js';
 import { aliyunRpcUrl } from '../host/sign/aliyun-rpc.js';
 import { tc3Sign } from '../host/sign/tc3.js';
@@ -510,6 +515,253 @@ async function runAdapterTests() {
     assert.equal(vcUnsub.windows.length, 0);
     assert.equal(vcUnsub.detail.subscribed, 'false');
   }
+
+  // Google Antigravity Pool parsing + HTTP/disk queries
+  {
+    const samplePool = {
+      version: 1,
+      primaryAccountId: 'acc_primary',
+      activeAccountIds: { google: 'acc_primary' },
+      accounts: [
+        {
+          id: 'acc_primary',
+          email: 'user@example.com',
+          planTier: 'pro',
+          enabled: true,
+          quotas: {
+            google: {
+              remainingFraction: 0.6,
+              resetTime: '2026-11-28T20:00:00Z',
+              weeklyFraction: 0.75,
+              weeklyResetTime: '2026-12-05T10:00:00Z',
+              updatedAt: 1795883578972,
+            },
+            argon: {
+              weeklyFraction: 0.9,
+              weeklyResetTime: '2026-12-05T10:00:00Z',
+              updatedAt: 1795883578972,
+            },
+            anthropic: {
+              remainingFraction: 0.95,
+              resetTime: '2026-11-28T21:00:00Z',
+              weeklyFraction: 0.98,
+              weeklyResetTime: '2026-12-05T15:00:00Z',
+              updatedAt: 1795883578972,
+            },
+          },
+        },
+        {
+          id: 'acc_2',
+          email: 'backup@example.com',
+          planTier: 'ultra',
+          enabled: true,
+          quotas: {
+            google: { remainingFraction: 1, weeklyFraction: 1 },
+          },
+        },
+      ],
+    };
+
+    const parsed = parseAntigravityPool(samplePool);
+    assert.equal(parsed.currency, 'credits');
+    assert.equal(parsed.detail.planType, 'Pro');
+    assert.equal(parsed.detail.account, 'user@example.com');
+    assert.equal(parsed.detail.accounts, '2/2');
+    assert.equal(parsed.windows.length, 5);
+    assert.equal(parsed.windows[0].label, 'Gemini 5h');
+    assert.equal(parsed.windows[0].usedPercent, 40);
+    assert.equal(parsed.windows[1].label, 'Gemini 7d');
+    assert.equal(parsed.windows[1].usedPercent, 25);
+    assert.equal(parsed.windows[2].label, 'Argon 7d');
+    assert.equal(parsed.windows[2].usedPercent, 10);
+    assert.equal(parsed.windows[3].label, 'Claude 5h');
+    assert.equal(parsed.windows[3].usedPercent, 5);
+    assert.equal(parsed.windows[4].label, 'Claude 7d');
+    assert.equal(parsed.windows[4].usedPercent, 2);
+
+    const byBackup = parseAntigravityPool(samplePool, { accountFilter: 'backup@example.com' });
+    assert.equal(byBackup.detail.planType, 'Ultra');
+    assert.equal(byBackup.windows[0].usedPercent, 0);
+
+    // Auth required failure
+    await assert.rejects(
+      () => Promise.resolve().then(() => parseAntigravityPool({
+        accounts: [{ id: 'acc_1', enabled: true, authRequired: true, authError: 'Token revoked', quotas: {} }],
+      })),
+      (e) => e.status === 'auth_failed' && e.code === 'AGY_AUTH_REQUIRED',
+    );
+
+    // Disk read + HTTP refresh path
+    const tempDir = mkdtempSync(join(tmpdir(), 'bh-agy-test-'));
+    try {
+      const poolFile = join(tempDir, 'pool.json');
+      writeFileSync(poolFile, JSON.stringify(samplePool), 'utf8');
+      const diskRes = await ADAPTERS.antigravity.query(
+        { kind: 'grant', payload: { poolPath: poolFile } },
+        makeCtx(async () => ({ status: 404, json: {} })),
+      );
+      assert.equal(diskRes.detail.source, 'pool.json');
+      assert.equal(diskRes.windows.length, 5);
+
+      let refreshedCalled = false;
+      let getCount = 0;
+      const httpRes = await ADAPTERS.antigravity.query(
+        { kind: 'grant', payload: { source: 'agy-link' } },
+        {
+          ...makeCtx(async (url, opts) => {
+            if (url.endsWith('/plugins/agy-link/pool/refresh-quota')) {
+              refreshedCalled = true;
+              assert.equal(opts.method, 'POST');
+              return { status: 200, json: { ok: true, pending: true } };
+            }
+            if (url.endsWith('/plugins/agy-link/pool')) {
+              getCount += 1;
+              const next = structuredClone(samplePool);
+              if (getCount > 1) {
+                next.accounts[0].quotas.google.updatedAt += 5000;
+                next.accounts[0].quotas.google.remainingFraction = 0.5;
+              }
+              return { status: 200, json: next };
+            }
+            throw new Error(`Unexpected URL ${url}`);
+          }),
+          force: true,
+          localPort: 18999,
+          config: { antigravityPoolPath: '' },
+        },
+      );
+      assert.equal(refreshedCalled, true);
+      assert.equal(httpRes.detail.source, 'agy-link HTTP');
+      assert.equal(httpRes.windows[0].usedPercent, 50);
+    } finally {
+      rmSync(tempDir, { recursive: true, force: true });
+    }
+  }
+}
+
+async function runSchedulerAndRouteTests() {
+  assert.equal(clampIntervalMinutes(0), 1);
+  assert.equal(clampIntervalMinutes(9999), 1440);
+  assert.equal(clampIntervalMinutes(12.6), 13);
+  assert.equal(clampIntervalMinutes('bad', 45), 45);
+
+  const tempDir = mkdtempSync(join(tmpdir(), 'bh-sched-test-'));
+  try {
+    const scheduleFilePath = join(tempDir, 'schedule.json');
+    const poolFile = join(tempDir, 'pool.json');
+    writeFileSync(poolFile, JSON.stringify({
+      version: 1,
+      accounts: [{
+        id: 'acc_1',
+        email: 'sched@example.com',
+        planTier: 'pro',
+        enabled: true,
+        quotas: { google: { remainingFraction: 0.8, weeklyFraction: 0.9 } },
+      }],
+    }), 'utf8');
+
+    const store = new Map();
+    const routes = new Map();
+    const disposers = [];
+    const ctx = {
+      credentials: {
+        describeRecord: async (k) => {
+          const rec = store.get(k);
+          return rec ? { configured: true, kind: rec.kind, writable: true } : { configured: false, writable: true };
+        },
+        readRecord: async (k) => store.get(k) ?? null,
+        modifyRecord: async (k, fn) => {
+          const next = await fn(store.get(k) ?? null);
+          store.set(k, next);
+        },
+        deleteRecord: async (k) => store.delete(k),
+      },
+      connection: { requestRejection: () => undefined },
+      webServer: {
+        port: 0,
+        register: (route) => {
+          routes.set(route.path, route);
+          return () => routes.delete(route.path);
+        },
+      },
+      effect: (fn) => {
+        const d = fn();
+        if (typeof d === 'function') disposers.push(d);
+      },
+    };
+
+    const config = {
+      cacheTtlMs: 60_000,
+      requestTimeoutMs: 5_000,
+      maxResponseBytes: 262_144,
+      warnBalanceThreshold: 50,
+      lowBalanceThreshold: 10,
+      disabledProviders: {},
+      antigravityPoolPath: poolFile,
+      scheduleFilePath,
+    };
+
+    const registry = createRegistry({ ctx, config, adapters: ADAPTERS });
+    const scheduler = createScheduler({ registry, config });
+    registry.setScheduleProvider(() => scheduler.getScheduleState());
+    registerRoutes(ctx, registry, ADAPTERS, scheduler);
+    scheduler.start();
+
+    assert.equal(scheduler.getScheduleState().enabled, false);
+    assert.equal(scheduler.getScheduleState().intervalMinutes, 30);
+
+    // Invalid interval rejection via route
+    const invokeRoute = async (path, method, bodyObj) => {
+      const route = routes.get(path);
+      assert.ok(route, `Missing route ${path}`);
+      const chunks = bodyObj !== undefined ? [Buffer.from(JSON.stringify(bodyObj), 'utf8')] : [];
+      const req = {
+        method,
+        url: path,
+        headers: bodyObj !== undefined ? { 'content-type': 'application/json' } : {},
+        async *[Symbol.asyncIterator]() {
+          for (const c of chunks) yield c;
+        },
+      };
+      let statusCode = 0;
+      let rawBody = '';
+      const res = {
+        writeHead(code) { statusCode = code; },
+        end(text) { rawBody = text; },
+      };
+      await route.handler(req, res);
+      return { statusCode, json: JSON.parse(rawBody) };
+    };
+
+    const badResp = await invokeRoute('/api/balance-hub/schedule', 'PUT', { intervalMinutes: 0 });
+    assert.equal(badResp.statusCode, 400);
+    assert.equal(badResp.json.error.code, 'INVALID_INTERVAL');
+
+    const okResp = await invokeRoute('/api/balance-hub/schedule', 'PUT', {
+      enabled: true,
+      intervalMinutes: 15,
+      runNow: true,
+    });
+    assert.equal(okResp.statusCode, 200);
+    assert.equal(okResp.json.ok, true);
+    assert.equal(okResp.json.schedule.enabled, true);
+    assert.equal(okResp.json.schedule.intervalMinutes, 15);
+    assert.ok(okResp.json.schedule.lastRunAt > 0);
+    assert.ok(okResp.json.schedule.nextRunAt > Date.now());
+    const agyRow = okResp.json.state.providers.find((p) => p.provider === 'antigravity');
+    assert.equal(agyRow.status, 'ok');
+    assert.equal(agyRow.windows[0].usedPercent, 20);
+
+    // Persistence across scheduler re-creation
+    scheduler.dispose();
+    const scheduler2 = createScheduler({ registry, config });
+    assert.equal(scheduler2.getScheduleState().enabled, true);
+    assert.equal(scheduler2.getScheduleState().intervalMinutes, 15);
+    scheduler2.dispose();
+    disposers.forEach((d) => d());
+  } finally {
+    rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 function runSecurityTests() {
@@ -567,11 +819,12 @@ function runSecurityTests() {
   const clientCode = readFileSync(join(ROOT, 'client.js'), 'utf8');
   assert.ok(!clientCode.includes('@deepseek-ai/dsh-client-ui-'), 'Client must not import host UI packages');
   assert.ok(clientCode.includes(`id: '${pkg.name}'`), 'Client module loader id must match package.json name');
-  assert.equal(Object.keys(ADAPTERS).length, 12);
-  assert.equal(PROVIDER_ORDER.length, 12);
+  assert.equal(Object.keys(ADAPTERS).length, 13);
+  assert.equal(PROVIDER_ORDER.length, 13);
 }
 
 await runSignTests();
 await runAdapterTests();
+await runSchedulerAndRouteTests();
 runSecurityTests();
 console.log('ALL_UNIT_AND_SECURITY_TESTS_PASSED');

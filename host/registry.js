@@ -1,3 +1,4 @@
+import { hasLocalPoolSnapshot } from './adapters/antigravity.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { describeAllCredentials, readProviderCredential } from './credentials.js';
 import { fetchJson } from './http.js';
@@ -14,6 +15,21 @@ export function createRegistry({ ctx, config, adapters }) {
   const cache = new Map();
   const inflight = new Map();
   let revision = 0;
+  let scheduleProvider = null;
+
+  function resolveLocalPort() {
+    try {
+      const ws = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
+      const port = ws?.port;
+      return typeof port === 'number' && port > 0 ? port : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
+  function currentSchedule() {
+    return typeof scheduleProvider === 'function' ? scheduleProvider() : undefined;
+  }
 
   function baseRow(id) {
     const adapter = adapters[id];
@@ -24,7 +40,11 @@ export function createRegistry({ ctx, config, adapters }) {
     };
   }
 
-  function hasUsableSecret(record) {
+  function hasUsableSecret(id, record) {
+    if (id === 'antigravity') {
+      if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') return true;
+      return hasLocalPoolSnapshot(undefined, config) || resolveLocalPort() !== undefined;
+    }
     if (!record) return false;
     if (record.kind === 'api-key') return Boolean(typeof record.key === 'string' && record.key.trim());
     if (record.kind === 'grant') {
@@ -34,11 +54,15 @@ export function createRegistry({ ctx, config, adapters }) {
     return false;
   }
 
+  function describeCredentials() {
+    return describeAllCredentials(ctx, adapters, config);
+  }
+
   /**
    * Read the current cached state without triggering any outbound network requests.
    */
   async function getStateSnapshot() {
-    const configured = await describeAllCredentials(ctx, adapters);
+    const configured = await describeCredentials();
     const configuredById = Object.fromEntries(configured.map((item) => [item.id, item]));
     const providers = PROVIDER_ORDER.map((id) => {
       if (config.disabledProviders?.[id]) {
@@ -66,10 +90,11 @@ export function createRegistry({ ctx, config, adapters }) {
         label: adapters[id].meta.label,
         status: 'unconfigured',
         fetchedAt: 0,
-        source: cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-link' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       };
     });
 
+    const schedule = currentSchedule();
     return {
       revision,
       fetchedAt: Date.now(),
@@ -80,6 +105,7 @@ export function createRegistry({ ctx, config, adapters }) {
         warnBalanceThreshold: config.warnBalanceThreshold,
         lowBalanceThreshold: config.lowBalanceThreshold,
       },
+      ...(schedule ? { schedule } : {}),
     };
   }
 
@@ -115,7 +141,7 @@ export function createRegistry({ ctx, config, adapters }) {
     const promise = (async () => {
       const startedAt = Date.now();
       const record = await readProviderCredential(ctx, id);
-      if (!hasUsableSecret(record)) {
+      if (!hasUsableSecret(id, record)) {
         const unconfigured = {
           ...baseRow(id),
           status: 'unconfigured',
@@ -124,10 +150,14 @@ export function createRegistry({ ctx, config, adapters }) {
         return unconfigured;
       }
 
+      const effectiveRecord = record ?? { kind: 'grant', payload: { source: 'agy-link' } };
       let outcome;
       try {
-        outcome = await adapter.query(record, {
+        outcome = await adapter.query(effectiveRecord, {
           signal,
+          force,
+          config,
+          localPort: resolveLocalPort(),
           timeoutMs: config.requestTimeoutMs,
           maxBytes: config.maxResponseBytes,
           fetchJson,
@@ -153,7 +183,7 @@ export function createRegistry({ ctx, config, adapters }) {
         label: adapter.meta.label,
         fetchedAt: Date.now(),
         latencyMs: Date.now() - startedAt,
-        source: record.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-link' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       };
 
       if (finalResult.status === 'ok' || finalResult.status === 'unconfigured') {
@@ -195,9 +225,10 @@ export function createRegistry({ ctx, config, adapters }) {
     );
 
     const rowMap = Object.fromEntries(rows.map((r) => [r.provider, r]));
-    const configured = await describeAllCredentials(ctx, adapters);
+    const configured = await describeCredentials();
     const snapshot = await getStateSnapshot();
     const mergedProviders = snapshot.providers.map((p) => rowMap[p.provider] ?? p);
+    const schedule = currentSchedule();
 
     return {
       revision,
@@ -210,6 +241,7 @@ export function createRegistry({ ctx, config, adapters }) {
         warnBalanceThreshold: config.warnBalanceThreshold,
         lowBalanceThreshold: config.lowBalanceThreshold,
       },
+      ...(schedule ? { schedule } : {}),
     };
   }
 
@@ -219,10 +251,16 @@ export function createRegistry({ ctx, config, adapters }) {
     revision += 1;
   }
 
+  function setScheduleProvider(fn) {
+    scheduleProvider = typeof fn === 'function' ? fn : null;
+  }
+
   return {
     getStateSnapshot,
+    describeCredentials,
     queryOne,
     queryAll,
     invalidate,
+    setScheduleProvider,
   };
 }

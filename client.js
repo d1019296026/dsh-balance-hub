@@ -70,7 +70,24 @@ window.__ModuleLoader__.load({
       codingUsed: '已用',
       codingRemaining: '剩余',
       notSubscribed: '未订阅 Coding Plan',
-      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山均支持同时展示 API 余额与 Coding Plan 配额；仅阿里百炼 Coding Plan 官方未提供额度查询 API。',
+      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山均支持同时展示 API 余额与 Coding Plan 配额；谷歌 Antigravity 自动关联 agy-link 账号池配额；阿里百炼 Coding Plan 官方未提供额度查询 API。',
+      antigravityHint: '自动读取 dsh-agy-link 本地账号池（~/.dsh/agy-accounts/pool.json 及本地刷新接口），无需录入密钥。可按需筛选特定账号或覆盖 pool.json 路径。',
+      poolPathLabel: 'pool.json 路径（可选）',
+      poolPathPlaceholder: '留空自动读取 ~/.dsh/agy-accounts/pool.json',
+      accountFilterLabel: '指定账号（可选）',
+      accountFilterPlaceholder: '留空自动选择当前活跃/主账号（可填 Email 或别名）',
+      autoLinked: '自动关联 agy-link',
+      resetToAuto: '恢复自动检测',
+      scheduleTitle: '定时查询',
+      scheduleOn: '已开启',
+      scheduleOff: '已关闭',
+      scheduleMinutesUnit: '分钟',
+      scheduleApply: '应用',
+      scheduleIntervalInvalid: '请输入 1 到 1440 之间的整数分钟数',
+      scheduleRunning: '自动查询中…',
+      scheduleNextRun: '每 {n} 分钟 · 下次 {time}',
+      scheduleLastRun: '上次 {time}',
+      scheduleSaved: '定时查询已更新',
       savedSuccess: '已保存并完成验证',
       clearedSuccess: '已清除凭据',
       cooldownMsg: '全量刷新间隔至少 10 秒，请稍候再试。',
@@ -138,7 +155,24 @@ window.__ModuleLoader__.load({
       codingUsed: 'used',
       codingRemaining: 'left',
       notSubscribed: 'Not subscribed',
-      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, and Volcano Engine all show API balance and Coding Plan quotas side by side. Bailian Coding Plan has no public quota API.',
+      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, and Volcano Engine show API balance and Coding Plan quotas side by side; Google Antigravity reads dsh-agy-link pool quotas automatically; Bailian Coding Plan has no public quota API.',
+      antigravityHint: 'Automatically reads the dsh-agy-link account pool (~/.dsh/agy-accounts/pool.json & local refresh route) without needing keys. Optionally filter by account or override pool.json path.',
+      poolPathLabel: 'pool.json path (optional)',
+      poolPathPlaceholder: 'Leave blank for default ~/.dsh/agy-accounts/pool.json',
+      accountFilterLabel: 'Target account (optional)',
+      accountFilterPlaceholder: 'Leave blank for active/primary account (email or alias)',
+      autoLinked: 'Auto agy-link',
+      resetToAuto: 'Reset to auto',
+      scheduleTitle: 'Scheduled refresh',
+      scheduleOn: 'On',
+      scheduleOff: 'Off',
+      scheduleMinutesUnit: 'min',
+      scheduleApply: 'Apply',
+      scheduleIntervalInvalid: 'Enter an integer between 1 and 1440 minutes',
+      scheduleRunning: 'Auto-refreshing…',
+      scheduleNextRun: 'Every {n}m · Next {time}',
+      scheduleLastRun: 'Last {time}',
+      scheduleSaved: 'Schedule updated',
       savedSuccess: 'Saved and tested',
       clearedSuccess: 'Credential cleared',
       cooldownMsg: 'Please wait at least 10s between full refreshes.',
@@ -469,6 +503,59 @@ window.__ModuleLoader__.load({
         font-variant-numeric: tabular-nums;
         text-align: right;
       }
+      .bh-amount-windows {
+        font-size: 12px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        text-align: right;
+        max-width: 340px;
+        white-space: normal;
+        line-height: 1.35;
+      }
+      .bh-schedule {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--dsw-alias-border-l3);
+        background: var(--dsw-alias-bg-layer-1);
+      }
+      .bh-schedule-group {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      .bh-pill-active {
+        border-color: var(--dsw-alias-border-selected);
+        color: var(--dsw-alias-label-primary);
+        font-weight: 600;
+      }
+      .bh-interval-input {
+        width: 62px;
+        height: 26px;
+        padding: 0 6px;
+        border-radius: 6px;
+        border: 1px solid var(--dsw-alias-border-l3);
+        background: var(--dsw-alias-bg-base);
+        color: var(--dsw-alias-label-primary);
+        font-size: 12px;
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+        outline: none;
+        box-sizing: border-box;
+      }
+      .bh-interval-input:focus {
+        border-color: var(--dsw-alias-border-selected);
+      }
+      .bh-btn-sm {
+        height: 26px;
+        padding: 0 10px;
+        font-size: 11px;
+      }
       .bh-amount-error {
         font-size: 12px;
         font-weight: 500;
@@ -621,11 +708,14 @@ window.__ModuleLoader__.load({
     }
 
     function ProviderDrawer({ row, cfg, t, onSave, onClear, onRefreshOne, busy }) {
+      const isAntigravity = row.provider === 'antigravity';
       const supportsBoth = Array.isArray(cfg?.supportedKinds) && cfg.supportedKinds.length > 1;
       const [mode, setMode] = useState(() => resolveSupportedMode(cfg));
       const [apiKey, setApiKey] = useState('');
       const [accessKey, setAccessKey] = useState('');
       const [secretKey, setSecretKey] = useState('');
+      const [poolPath, setPoolPath] = useState(cfg?.autoDetected ? '' : (cfg?.poolPath || ''));
+      const [accountId, setAccountId] = useState(cfg?.accountId || '');
       const isVolc = row.provider === 'volcengine' || row.provider === 'volcengine-coding';
       const [region, setRegion] = useState(cfg?.region || (isVolc ? 'cn-beijing' : ''));
       const [baseUrl, setBaseUrl] = useState(cfg?.baseUrl || '');
@@ -636,11 +726,15 @@ window.__ModuleLoader__.load({
         setMode(resolveSupportedMode(cfg));
         setRegion(cfg?.region || (isVolc ? 'cn-beijing' : ''));
         setBaseUrl(cfg?.baseUrl || '');
+        setPoolPath(cfg?.autoDetected ? '' : (cfg?.poolPath || ''));
+        setAccountId(cfg?.accountId || '');
       }, [cfg, row.provider, isVolc]);
 
       const presets = BASE_URL_PRESETS[row.provider];
       const hintText =
-        row.provider === 'hunyuan'
+        isAntigravity
+          ? t('antigravityHint')
+          : row.provider === 'hunyuan'
           ? t('cloudHintHunyuan')
           : row.provider === 'volcengine'
             ? t('cloudHintVolc')
@@ -665,8 +759,13 @@ window.__ModuleLoader__.load({
       const handleSubmit = async (e) => {
         e.preventDefault();
         setFeedback(null);
-        const payload =
-          mode === 'grant'
+        const payload = isAntigravity
+          ? {
+              kind: 'grant',
+              poolPath: poolPath.trim() || undefined,
+              accountId: accountId.trim() || undefined,
+            }
+          : mode === 'grant'
             ? {
                 kind: 'grant',
                 accessKey: accessKey || undefined,
@@ -698,6 +797,8 @@ window.__ModuleLoader__.load({
           setAccessKey('');
           setSecretKey('');
           setBaseUrl('');
+          setPoolPath('');
+          setAccountId('');
           setFeedback({ ok: true, text: t('clearedSuccess') });
         } catch (err) {
           setFeedback({ ok: false, text: err.message });
@@ -776,7 +877,36 @@ window.__ModuleLoader__.load({
                 t('modeAkSk'),
               ),
             ),
-          mode === 'api-key'
+          isAntigravity
+            ? h(
+                React.Fragment,
+                null,
+                h(
+                  'div',
+                  { className: 'bh-field' },
+                  h('label', { className: 'bh-label' }, t('accountFilterLabel')),
+                  h('input', {
+                    className: 'bh-input',
+                    type: 'text',
+                    value: accountId,
+                    placeholder: t('accountFilterPlaceholder'),
+                    onChange: (e) => setAccountId(e.target.value),
+                  }),
+                ),
+                h(
+                  'div',
+                  { className: 'bh-field' },
+                  h('label', { className: 'bh-label' }, t('poolPathLabel')),
+                  h('input', {
+                    className: 'bh-input',
+                    type: 'text',
+                    value: poolPath,
+                    placeholder: t('poolPathPlaceholder'),
+                    onChange: (e) => setPoolPath(e.target.value),
+                  }),
+                ),
+              )
+            : mode === 'api-key'
             ? h(
                 'div',
                 { className: 'bh-field' },
@@ -859,7 +989,36 @@ window.__ModuleLoader__.load({
                     }),
                   ),
               ),
-          mode === 'api-key' &&
+          isAntigravity
+            ? h(
+                React.Fragment,
+                null,
+                h(
+                  'div',
+                  { className: 'bh-field' },
+                  h('label', { className: 'bh-label' }, t('accountFilterLabel')),
+                  h('input', {
+                    className: 'bh-input',
+                    type: 'text',
+                    value: accountId,
+                    placeholder: t('accountFilterPlaceholder'),
+                    onChange: (e) => setAccountId(e.target.value),
+                  }),
+                ),
+                h(
+                  'div',
+                  { className: 'bh-field' },
+                  h('label', { className: 'bh-label' }, t('poolPathLabel')),
+                  h('input', {
+                    className: 'bh-input',
+                    type: 'text',
+                    value: poolPath,
+                    placeholder: t('poolPathPlaceholder'),
+                    onChange: (e) => setPoolPath(e.target.value),
+                  }),
+                ),
+              )
+            : mode === 'api-key' &&
             h(
               'div',
               { className: 'bh-field' },
@@ -898,11 +1057,11 @@ window.__ModuleLoader__.load({
               { type: 'submit', className: 'bh-btn bh-btn-primary', disabled: busy },
               busy ? t('saving') : t('saveAndTest'),
             ),
-            cfg?.configured &&
+            cfg?.configured && !(isAntigravity && cfg?.autoDetected) &&
               h(
                 'button',
                 { type: 'button', className: 'bh-btn bh-btn-danger', disabled: busy, onClick: handleClear },
-                busy ? t('clearing') : t('clear'),
+                busy ? t('clearing') : isAntigravity ? t('resetToAuto') : t('clear'),
               ),
             feedback &&
               h(
@@ -922,6 +1081,106 @@ window.__ModuleLoader__.load({
       );
     }
 
+    const SCHEDULE_PRESETS = [5, 15, 30, 60];
+
+    function ScheduleBar({ schedule, t, onUpdate, busy }) {
+      const enabled = Boolean(schedule?.enabled);
+      const currentMinutes = schedule?.intervalMinutes ?? 30;
+      const [draftMinutes, setDraftMinutes] = useState(String(currentMinutes));
+
+      useEffect(() => {
+        setDraftMinutes(String(currentMinutes));
+      }, [currentMinutes]);
+
+      const parsedDraft = Number(draftMinutes);
+      const isValidDraft =
+        Number.isInteger(parsedDraft) &&
+        parsedDraft >= (schedule?.minIntervalMinutes ?? 1) &&
+        parsedDraft <= (schedule?.maxIntervalMinutes ?? 1440);
+
+      const statusParts = [];
+      if (schedule?.running) {
+        statusParts.push(t('scheduleRunning'));
+      } else if (enabled && schedule?.nextRunAt) {
+        statusParts.push(t('scheduleNextRun', { n: currentMinutes, time: formatTime(schedule.nextRunAt) }));
+      } else {
+        statusParts.push(t('scheduleOff'));
+      }
+      if (schedule?.lastRunAt) {
+        statusParts.push(t('scheduleLastRun', { time: formatTime(schedule.lastRunAt) }));
+      }
+
+      const handleApplyCustom = (e) => {
+        e.preventDefault();
+        if (!isValidDraft || busy) return;
+        onUpdate({ intervalMinutes: parsedDraft });
+      };
+
+      return h(
+        'div',
+        { className: 'bh-schedule' },
+        h(
+          'div',
+          { className: 'bh-schedule-group' },
+          h(
+            'button',
+            {
+              type: 'button',
+              className: `bh-pill ${enabled ? 'bh-pill-active' : ''}`,
+              disabled: busy,
+              onClick: () =>
+                onUpdate({
+                  enabled: !enabled,
+                  ...(isValidDraft ? { intervalMinutes: parsedDraft } : {}),
+                }),
+            },
+            `${t('scheduleTitle')}：${enabled ? t('scheduleOn') : t('scheduleOff')}`,
+          ),
+          SCHEDULE_PRESETS.map((mins) =>
+            h(
+              'button',
+              {
+                key: mins,
+                type: 'button',
+                className: `bh-pill ${currentMinutes === mins ? 'bh-pill-active' : ''}`,
+                disabled: busy,
+                onClick: () => {
+                  setDraftMinutes(String(mins));
+                  onUpdate({ intervalMinutes: mins });
+                },
+              },
+              `${mins}${t('scheduleMinutesUnit')}`,
+            ),
+          ),
+          h(
+            'form',
+            { className: 'bh-schedule-group', onSubmit: handleApplyCustom },
+            h('input', {
+              className: 'bh-interval-input',
+              type: 'number',
+              min: schedule?.minIntervalMinutes ?? 1,
+              max: schedule?.maxIntervalMinutes ?? 1440,
+              step: 1,
+              value: draftMinutes,
+              disabled: busy,
+              onChange: (e) => setDraftMinutes(e.target.value),
+            }),
+            h('span', { className: 'bh-meta' }, t('scheduleMinutesUnit')),
+            h(
+              'button',
+              {
+                type: 'submit',
+                className: 'bh-btn bh-btn-sm',
+                disabled: busy || !isValidDraft || parsedDraft === currentMinutes,
+              },
+              t('scheduleApply'),
+            ),
+          ),
+        ),
+        h('span', { className: 'bh-meta' }, statusParts.join(' · ')),
+      );
+    }
+
     function createBalancePanel(ctx) {
       const t = ctx.locale.bind(NS);
       return function BalancePanel() {
@@ -930,6 +1189,7 @@ window.__ModuleLoader__.load({
         const [expandedId, setExpandedId] = useState(null);
         const [refreshing, setRefreshing] = useState(false);
         const [busyProvider, setBusyProvider] = useState(null);
+        const [scheduleBusy, setScheduleBusy] = useState(false);
         const [banner, setBanner] = useState(null);
 
         useEffect(() => ctx.locale.subscribe(() => setLocaleTick((v) => v + 1)), []);
@@ -945,13 +1205,42 @@ window.__ModuleLoader__.load({
 
         useEffect(() => {
           loadState();
+          const pollMs = state?.schedule?.enabled ? 15_000 : 60_000;
           const timer = setInterval(() => {
             if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
               loadState();
             }
-          }, 60_000);
-          return () => clearInterval(timer);
-        }, [loadState]);
+          }, pollMs);
+          let nextTimer = null;
+          if (state?.schedule?.enabled && state?.schedule?.nextRunAt) {
+            const delay = Math.min(300_000, Math.max(1_500, state.schedule.nextRunAt - Date.now() + 1_200));
+            nextTimer = setTimeout(() => {
+              if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
+                loadState();
+              }
+            }, delay);
+          }
+          return () => {
+            clearInterval(timer);
+            if (nextTimer !== null) clearTimeout(nextTimer);
+          };
+        }, [loadState, state?.schedule?.enabled, state?.schedule?.nextRunAt]);
+
+        const handleScheduleUpdate = async (patch) => {
+          setScheduleBusy(true);
+          setBanner(null);
+          try {
+            const res = await apiRequest('/api/balance-hub/schedule', {
+              method: 'PUT',
+              body: JSON.stringify(patch),
+            });
+            if (res?.state) setState(res.state);
+          } catch (err) {
+            setBanner({ error: true, text: err.message });
+          } finally {
+            setScheduleBusy(false);
+          }
+        };
 
         const handleRefreshAll = async () => {
           if (refreshing) return;
@@ -1072,9 +1361,16 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bh-meta' },
-                  t('configuredCount', { n: configuredCount, total: providers.length || 12 }),
+                  t('configuredCount', { n: configuredCount, total: providers.length || 13 }),
                 ),
               ),
+            state?.schedule &&
+              h(ScheduleBar, {
+                schedule: state.schedule,
+                t,
+                busy: scheduleBusy,
+                onUpdate: handleScheduleUpdate,
+              }),
             h(
               'div',
               { className: 'bh-list' },
@@ -1107,9 +1403,16 @@ window.__ModuleLoader__.load({
                 let rightNode;
                 if (row.status === 'ok') {
                   if (row.currency === 'credits') {
+                    const hasWindows = Array.isArray(row.windows) && row.windows.length > 0;
                     rightNode = h(
                       'span',
-                      { className: Array.isArray(row.windows) && row.windows.length > 0 ? 'bh-amount' : 'bh-amount-muted' },
+                      {
+                        className: hasWindows
+                          ? row.windows.length > 2
+                            ? 'bh-amount-windows'
+                            : 'bh-amount'
+                          : 'bh-amount-muted',
+                      },
                       formatWindows(row.windows, t) || t('notSubscribed'),
                     );
                   } else {
@@ -1149,6 +1452,7 @@ window.__ModuleLoader__.load({
                           h('span', { className: 'bh-name' }, row.label),
                           row.detail?.planType && h('span', { className: 'bh-tag' }, row.detail.planType),
                           row.detail?.mode && h('span', { className: 'bh-tag' }, row.detail.mode),
+                          cfg?.autoDetected && h('span', { className: 'bh-tag' }, t('autoLinked')),
                         ),
                         subText && h('span', { className: 'bh-sub' }, subText),
                       ),

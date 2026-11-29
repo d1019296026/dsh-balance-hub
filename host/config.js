@@ -18,6 +18,13 @@ export function normalizeConfig(raw) {
       if (typeof v === 'boolean') disabledProviders[k] = v;
     }
   }
+  const schedule = {};
+  if (cfg.schedule && typeof cfg.schedule === 'object') {
+    if (typeof cfg.schedule.enabled === 'boolean') schedule.enabled = cfg.schedule.enabled;
+    if (typeof cfg.schedule.intervalMinutes === 'number' && Number.isFinite(cfg.schedule.intervalMinutes)) {
+      schedule.intervalMinutes = cfg.schedule.intervalMinutes;
+    }
+  }
   return {
     cacheTtlMs: clamp(cfg.cacheTtlMs, 10_000, 3_600_000, 60_000),
     requestTimeoutMs: clamp(cfg.requestTimeoutMs, 2_000, 60_000, 15_000),
@@ -25,5 +32,8 @@ export function normalizeConfig(raw) {
     warnBalanceThreshold: Math.max(0, typeof cfg.warnBalanceThreshold === 'number' && Number.isFinite(cfg.warnBalanceThreshold) ? cfg.warnBalanceThreshold : 50),
     lowBalanceThreshold: Math.max(0, typeof cfg.lowBalanceThreshold === 'number' && Number.isFinite(cfg.lowBalanceThreshold) ? cfg.lowBalanceThreshold : 10),
     disabledProviders,
+    ...(Object.prototype.hasOwnProperty.call(cfg, 'antigravityPoolPath') ? { antigravityPoolPath: cfg.antigravityPoolPath } : {}),
+    ...(typeof cfg.scheduleFilePath === 'string' && cfg.scheduleFilePath.trim() ? { scheduleFilePath: cfg.scheduleFilePath.trim() } : {}),
+    schedule,
   };
 }

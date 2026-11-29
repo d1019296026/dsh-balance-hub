@@ -12,4 +12,5 @@ export const PROVIDER_ORDER = Object.freeze([
   'volcengine',
   'volcengine-coding',
   'mimo',
+  'antigravity',
 ]);

@@ -1,3 +1,4 @@
+import { hasLocalPoolSnapshot, resolveAntigravityPoolPath } from './adapters/antigravity.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { BalanceError, resolveBaseUrl } from './result.js';
 
@@ -33,7 +34,7 @@ export async function readProviderCredential(ctx, id) {
  * @param {any} ctx
  * @param {Record<string, any>} adapters
  */
-export async function describeAllCredentials(ctx, adapters) {
+export async function describeAllCredentials(ctx, adapters, config) {
   const rows = [];
   for (const id of PROVIDER_ORDER) {
     const adapter = adapters[id];
@@ -41,6 +42,8 @@ export async function describeAllCredentials(ctx, adapters) {
     const info = await ctx.credentials.describeRecord(key);
     let baseUrl;
     let region;
+    let poolPath;
+    let accountId;
     if (info?.configured) {
       const record = await ctx.credentials.readRecord(key);
       if (record?.kind === 'api-key') {
@@ -48,7 +51,13 @@ export async function describeAllCredentials(ctx, adapters) {
       } else if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') {
         baseUrl = typeof record.payload.baseUrl === 'string' ? record.payload.baseUrl : undefined;
         region = typeof record.payload.region === 'string' ? record.payload.region : undefined;
+        poolPath = typeof record.payload.poolPath === 'string' ? record.payload.poolPath : undefined;
+        accountId = typeof record.payload.accountId === 'string' ? record.payload.accountId : undefined;
       }
+    }
+    const autoDetected = id === 'antigravity' && !info?.configured && hasLocalPoolSnapshot(undefined, config);
+    if (autoDetected && !poolPath) {
+      poolPath = resolveAntigravityPoolPath(undefined, config) || undefined;
     }
     rows.push({
       id,
@@ -56,11 +65,14 @@ export async function describeAllCredentials(ctx, adapters) {
       defaultOrigin: adapter.meta.defaultOrigin,
       allowedHosts: adapter.meta.hosts,
       supportedKinds: adapter.meta.supportedKinds,
-      configured: Boolean(info?.configured),
+      configured: Boolean(info?.configured) || autoDetected,
+      autoDetected,
       kind: info?.kind ?? adapter.meta.credKind,
       writable: info?.writable ?? true,
       baseUrl,
       region,
+      poolPath,
+      accountId,
     });
   }
   return rows;
@@ -99,6 +111,15 @@ export async function saveProviderCredential(ctx, id, adapter, input) {
       }
       const env = normalizedBaseUrl ? { BALANCE_HUB_BASE_URL: normalizedBaseUrl } : undefined;
       return env ? { kind: 'api-key', key: finalKey, env } : { kind: 'api-key', key: finalKey };
+    }
+
+    if (id === 'antigravity') {
+      const poolPath = typeof input.poolPath === 'string' ? input.poolPath.trim() : '';
+      const accountId = typeof input.accountId === 'string' ? input.accountId.trim() : '';
+      const payload = { source: 'agy-link' };
+      if (poolPath) payload.poolPath = poolPath;
+      if (accountId) payload.accountId = accountId;
+      return { kind: 'grant', payload };
     }
 
     const prevPayload = current?.kind === 'grant' && current.payload && typeof current.payload === 'object'

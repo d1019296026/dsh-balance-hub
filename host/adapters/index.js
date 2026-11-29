@@ -1,3 +1,4 @@
+import * as antigravity from './antigravity.js';
 import * as bailian from './bailian.js';
 import * as deepseek from './deepseek.js';
 import * as hunyuan from './hunyuan.js';
@@ -24,4 +25,5 @@ export const ADAPTERS = Object.freeze({
   volcengine,
   'volcengine-coding': volcengineCoding,
   mimo,
+  antigravity,
 });

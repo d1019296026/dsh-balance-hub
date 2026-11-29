@@ -96,8 +96,9 @@ async function readJsonBody(req, { optional = false } = {}) {
  * @param {any} ctx
  * @param {ReturnType<import('./registry.js').createRegistry>} registry
  * @param {Record<string, any>} adapters
+ * @param {ReturnType<import('./scheduler.js').createScheduler>} [scheduler]
  */
-export function registerRoutes(ctx, registry, adapters) {
+export function registerRoutes(ctx, registry, adapters, scheduler) {
   let lastFullRefreshAt = 0;
 
   ctx.effect(() => registerProtectedRoute(ctx, {
@@ -174,7 +175,10 @@ export function registerRoutes(ctx, registry, adapters) {
           sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'GET required' } });
           return;
         }
-        sendJson(res, 200, await describeAllCredentials(ctx, adapters));
+        const list = typeof registry.describeCredentials === 'function'
+          ? await registry.describeCredentials()
+          : await describeAllCredentials(ctx, adapters);
+        sendJson(res, 200, list);
         return;
       }
 
@@ -228,4 +232,33 @@ export function registerRoutes(ctx, registry, adapters) {
       sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'Method not allowed' } });
     },
   }), 'dsh-balance-hub: credentials routes');
+
+  ctx.effect(() => registerProtectedRoute(ctx, {
+    kind: 'exact',
+    path: '/api/balance-hub/schedule',
+    handler: async (req, res) => {
+      if (!scheduler) {
+        sendJson(res, 501, { error: { code: 'SCHEDULER_UNAVAILABLE', message: 'Scheduler is not configured' } });
+        return;
+      }
+      if (req.method === 'GET') {
+        sendJson(res, 200, scheduler.getScheduleState());
+        return;
+      }
+      if (req.method !== 'PUT' && req.method !== 'POST') {
+        sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'GET or PUT required' } });
+        return;
+      }
+      let schedule;
+      try {
+        const body = await readJsonBody(req);
+        schedule = await scheduler.updateSchedule(body);
+      } catch (err) {
+        const status = err.code === 'PAYLOAD_TOO_LARGE' ? 413 : err.code === 'UNSUPPORTED_MEDIA_TYPE' ? 415 : 400;
+        sendJson(res, status, { error: { code: err.code ?? 'INVALID_REQUEST', message: redact(err.message) } });
+        return;
+      }
+      sendJson(res, 200, { ok: true, schedule, state: await registry.getStateSnapshot() });
+    },
+  }), 'dsh-balance-hub: schedule route');
 }

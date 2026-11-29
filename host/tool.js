@@ -10,9 +10,9 @@ export function registerTool(ctx, registry) {
   ctx.effect(() => ctx.tools.register({
     name: 'balance_query',
     description:
-      'Query the recharge balances and Coding Plan quotas configured in the Balance hub panel ' +
+      'Query the recharge balances and Plan quotas configured in the Balance hub panel ' +
       '(DeepSeek, Zhipu API & Coding Plan, MiniMax API & Coding Plan, Kimi API & Coding Plan, ' +
-      'Alibaba Bailian, Tencent Hunyuan, Volcano Engine API & Coding Plan, Xiaomi MiMo). ' +
+      'Alibaba Bailian, Tencent Hunyuan, Volcano Engine API & Coding Plan, Xiaomi MiMo, Google Antigravity Plan). ' +
       'Returns one row per entry with its available balance or quota windows, cash and granted split when exposed, ' +
       'and an error explaining entries that are unconfigured or failed. Results are cached for 60 seconds unless refresh is true.',
     parameters: {
