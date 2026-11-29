@@ -1,8 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { resolveDshHome } from './adapters/antigravity.js';
 import { BalanceError, redact } from './result.js';
+
+function resolveDshHome() {
+  const fromEnv = typeof process.env.DSH_HOME === 'string' ? process.env.DSH_HOME.trim() : '';
+  return fromEnv || join(homedir(), '.dsh');
+}
 
 export const MIN_INTERVAL_MINUTES = 1;
 export const MAX_INTERVAL_MINUTES = 1440;

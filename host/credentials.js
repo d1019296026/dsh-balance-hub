@@ -1,4 +1,4 @@
-import { hasLocalPoolSnapshot, resolveAntigravityPoolPath } from './adapters/antigravity.js';
+import { hasOfficialAgyCli, resolveAgyBinary } from './adapters/antigravity.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { BalanceError, resolveBaseUrl } from './result.js';
 
@@ -42,8 +42,8 @@ export async function describeAllCredentials(ctx, adapters, config) {
     const info = await ctx.credentials.describeRecord(key);
     let baseUrl;
     let region;
-    let poolPath;
-    let accountId;
+    let agyPath;
+    let proxyUrl;
     if (info?.configured) {
       const record = await ctx.credentials.readRecord(key);
       if (record?.kind === 'api-key') {
@@ -51,13 +51,13 @@ export async function describeAllCredentials(ctx, adapters, config) {
       } else if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') {
         baseUrl = typeof record.payload.baseUrl === 'string' ? record.payload.baseUrl : undefined;
         region = typeof record.payload.region === 'string' ? record.payload.region : undefined;
-        poolPath = typeof record.payload.poolPath === 'string' ? record.payload.poolPath : undefined;
-        accountId = typeof record.payload.accountId === 'string' ? record.payload.accountId : undefined;
+        agyPath = typeof record.payload.agyPath === 'string' ? record.payload.agyPath : undefined;
+        proxyUrl = typeof record.payload.proxyUrl === 'string' ? record.payload.proxyUrl : undefined;
       }
     }
-    const autoDetected = id === 'antigravity' && !info?.configured && hasLocalPoolSnapshot(undefined, config);
-    if (autoDetected && !poolPath) {
-      poolPath = resolveAntigravityPoolPath(undefined, config) || undefined;
+    const autoDetected = id === 'antigravity' && !info?.configured && hasOfficialAgyCli(undefined, config);
+    if (autoDetected && !agyPath) {
+      agyPath = resolveAgyBinary(undefined, config) || undefined;
     }
     rows.push({
       id,
@@ -71,8 +71,8 @@ export async function describeAllCredentials(ctx, adapters, config) {
       writable: info?.writable ?? true,
       baseUrl,
       region,
-      poolPath,
-      accountId,
+      agyPath,
+      proxyUrl,
     });
   }
   return rows;
@@ -114,11 +114,22 @@ export async function saveProviderCredential(ctx, id, adapter, input) {
     }
 
     if (id === 'antigravity') {
-      const poolPath = typeof input.poolPath === 'string' ? input.poolPath.trim() : '';
-      const accountId = typeof input.accountId === 'string' ? input.accountId.trim() : '';
-      const payload = { source: 'agy-link' };
-      if (poolPath) payload.poolPath = poolPath;
-      if (accountId) payload.accountId = accountId;
+      const agyPath = typeof input.agyPath === 'string' ? input.agyPath.trim() : '';
+      const proxyUrl = typeof input.proxyUrl === 'string' ? input.proxyUrl.trim() : '';
+      if (proxyUrl) {
+        let parsedProxy;
+        try {
+          parsedProxy = new URL(proxyUrl);
+        } catch {
+          throw new BalanceError('unsupported', 'INVALID_PROXY_URL', 'Proxy URL must be a valid URL', false);
+        }
+        if (!['http:', 'https:', 'socks5:', 'socks5h:', 'socks4:'].includes(parsedProxy.protocol)) {
+          throw new BalanceError('unsupported', 'INVALID_PROXY_URL', 'Unsupported proxy protocol', false);
+        }
+      }
+      const payload = { source: 'agy-cli' };
+      if (agyPath) payload.agyPath = agyPath;
+      if (proxyUrl) payload.proxyUrl = proxyUrl;
       return { kind: 'grant', payload };
     }
 

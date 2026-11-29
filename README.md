@@ -10,18 +10,18 @@
 - **腾讯混元**（腾讯云计费 OpenAPI `DescribeAccountBalance`，使用 SecretId / SecretKey）
 - **字节火山 API**（费用中心 `QueryBalanceAcct`，AK / SK）& **字节火山 Coding Plan**（方舟 `GetCodingPlanUsage`，AK / SK）
 - **小米 MiMo**（API Key）
-- **谷歌 Antigravity**（自动关联 `dsh-agy-link` 账号池 `~/.dsh/agy-accounts/pool.json` 与本地刷新接口，显示 Gemini / Argon / Claude 5h & 7d 配额）
+- **谷歌 Antigravity**（直接调用官方 `agy -p /usage --output-format json` 获取 Gemini / Argon / Claude 5h & 7d 配额，不依赖第三方插件）
 
 ## 安装与使用
 
 ```bash
-# 通过 DSH CLI 安装（npm 包发布后可用）
+# 通过 DSH CLI 安装（npm 包）
 dsh plugin add dsh-balance-hub
 ```
 
 1. 在 DSH 中打开 **Plugins → Add plugin**，输入 npm 包名 `dsh-balance-hub`、GitHub 仓库 `https://github.com/d1019296026/dsh-balance-hub` 或本地目录 `dsh-balance-hub`。
 2. 启用后，左侧栏会出现「余额」图标，点击打开面板。
-3. 展开对应供应商行即可录入凭据并点击「保存并测试」（谷歌 Antigravity 会在检测到 `dsh-agy-link` 账号池后自动关联）。所有密钥存储在 DSH 凭据库（`balance-hub/<provider>`）中，不会写入配置文件或日志，也不会通过 HTTP 接口或工具结果返回。
+3. 展开对应供应商行即可录入凭据并点击「保存并测试」（谷歌 Antigravity 会自动检测本机官方 `agy` CLI）。所有密钥存储在 DSH 凭据库（`balance-hub/<provider>`）中，不会写入配置文件或日志，也不会通过 HTTP 接口或工具结果返回。
 4. 在面板顶部可开启或关闭**定时查询**，支持 5 / 15 / 30 / 60 分钟快捷预设或 1–1440 分钟自定义间隔，配置保存在 `~/.dsh/balance-hub-schedule.json`。
 5. 在新对话中可直接让智能体查询各账户余额与配额（内部调用 `balance_query` 工具）。
 

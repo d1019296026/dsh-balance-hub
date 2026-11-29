@@ -32,7 +32,7 @@ export function normalizeConfig(raw) {
     warnBalanceThreshold: Math.max(0, typeof cfg.warnBalanceThreshold === 'number' && Number.isFinite(cfg.warnBalanceThreshold) ? cfg.warnBalanceThreshold : 50),
     lowBalanceThreshold: Math.max(0, typeof cfg.lowBalanceThreshold === 'number' && Number.isFinite(cfg.lowBalanceThreshold) ? cfg.lowBalanceThreshold : 10),
     disabledProviders,
-    ...(Object.prototype.hasOwnProperty.call(cfg, 'antigravityPoolPath') ? { antigravityPoolPath: cfg.antigravityPoolPath } : {}),
+    ...(Object.prototype.hasOwnProperty.call(cfg, 'antigravityCliBin') ? { antigravityCliBin: cfg.antigravityCliBin } : {}),
     ...(typeof cfg.scheduleFilePath === 'string' && cfg.scheduleFilePath.trim() ? { scheduleFilePath: cfg.scheduleFilePath.trim() } : {}),
     schedule,
   };

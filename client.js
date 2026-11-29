@@ -70,13 +70,13 @@ window.__ModuleLoader__.load({
       codingUsed: '已用',
       codingRemaining: '剩余',
       notSubscribed: '未订阅 Coding Plan',
-      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山均支持同时展示 API 余额与 Coding Plan 配额；谷歌 Antigravity 自动关联 agy-link 账号池配额；阿里百炼 Coding Plan 官方未提供额度查询 API。',
-      antigravityHint: '自动读取 dsh-agy-link 本地账号池（~/.dsh/agy-accounts/pool.json 及本地刷新接口），无需录入密钥。可按需筛选特定账号或覆盖 pool.json 路径。',
-      poolPathLabel: 'pool.json 路径（可选）',
-      poolPathPlaceholder: '留空自动读取 ~/.dsh/agy-accounts/pool.json',
-      accountFilterLabel: '指定账号（可选）',
-      accountFilterPlaceholder: '留空自动选择当前活跃/主账号（可填 Email 或别名）',
-      autoLinked: '自动关联 agy-link',
+      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山均支持同时展示 API 余额与 Coding Plan 配额；谷歌 Antigravity 直接调用官方 agy CLI (/usage) 查询配额；阿里百炼 Coding Plan 官方未提供额度查询 API。',
+      antigravityHint: '直接调用本机官方 Google Antigravity CLI（agy -p /usage --output-format json）获取 5h 与周额度，不依赖其他插件。未开启 TUN 代理时可填写代理 URL。',
+      agyPathLabel: 'agy 可执行路径（可选）',
+      agyPathPlaceholder: '留空自动查找系统 agy（或 %LOCALAPPDATA%\\agy\\bin\\agy.exe）',
+      proxyUrlLabel: '代理 URL（可选）',
+      proxyUrlPlaceholder: '如 http://127.0.0.1:7897（留空跟随系统网络）',
+      autoLinked: '官方 agy CLI',
       resetToAuto: '恢复自动检测',
       scheduleTitle: '定时查询',
       scheduleOn: '已开启',
@@ -155,13 +155,13 @@ window.__ModuleLoader__.load({
       codingUsed: 'used',
       codingRemaining: 'left',
       notSubscribed: 'Not subscribed',
-      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, and Volcano Engine show API balance and Coding Plan quotas side by side; Google Antigravity reads dsh-agy-link pool quotas automatically; Bailian Coding Plan has no public quota API.',
-      antigravityHint: 'Automatically reads the dsh-agy-link account pool (~/.dsh/agy-accounts/pool.json & local refresh route) without needing keys. Optionally filter by account or override pool.json path.',
-      poolPathLabel: 'pool.json path (optional)',
-      poolPathPlaceholder: 'Leave blank for default ~/.dsh/agy-accounts/pool.json',
-      accountFilterLabel: 'Target account (optional)',
-      accountFilterPlaceholder: 'Leave blank for active/primary account (email or alias)',
-      autoLinked: 'Auto agy-link',
+      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, and Volcano Engine show API balance and Coding Plan quotas side by side; Google Antigravity invokes official agy CLI (/usage) directly; Bailian Coding Plan has no public quota API.',
+      antigravityHint: 'Directly invokes the official Google Antigravity CLI (agy -p /usage --output-format json) for 5h & weekly quotas, independent of any other plugin.',
+      agyPathLabel: 'agy executable path (optional)',
+      agyPathPlaceholder: 'Leave blank to auto-detect agy on PATH / LocalAppData',
+      proxyUrlLabel: 'Proxy URL (optional)',
+      proxyUrlPlaceholder: 'e.g. http://127.0.0.1:7897 (optional)',
+      autoLinked: 'Official agy CLI',
       resetToAuto: 'Reset to auto',
       scheduleTitle: 'Scheduled refresh',
       scheduleOn: 'On',
@@ -714,8 +714,8 @@ window.__ModuleLoader__.load({
       const [apiKey, setApiKey] = useState('');
       const [accessKey, setAccessKey] = useState('');
       const [secretKey, setSecretKey] = useState('');
-      const [poolPath, setPoolPath] = useState(cfg?.autoDetected ? '' : (cfg?.poolPath || ''));
-      const [accountId, setAccountId] = useState(cfg?.accountId || '');
+      const [agyPath, setAgyPath] = useState(cfg?.autoDetected ? '' : (cfg?.agyPath || ''));
+      const [proxyUrl, setProxyUrl] = useState(cfg?.proxyUrl || '');
       const isVolc = row.provider === 'volcengine' || row.provider === 'volcengine-coding';
       const [region, setRegion] = useState(cfg?.region || (isVolc ? 'cn-beijing' : ''));
       const [baseUrl, setBaseUrl] = useState(cfg?.baseUrl || '');
@@ -726,8 +726,8 @@ window.__ModuleLoader__.load({
         setMode(resolveSupportedMode(cfg));
         setRegion(cfg?.region || (isVolc ? 'cn-beijing' : ''));
         setBaseUrl(cfg?.baseUrl || '');
-        setPoolPath(cfg?.autoDetected ? '' : (cfg?.poolPath || ''));
-        setAccountId(cfg?.accountId || '');
+        setAgyPath(cfg?.autoDetected ? '' : (cfg?.agyPath || ''));
+        setProxyUrl(cfg?.proxyUrl || '');
       }, [cfg, row.provider, isVolc]);
 
       const presets = BASE_URL_PRESETS[row.provider];
@@ -762,8 +762,8 @@ window.__ModuleLoader__.load({
         const payload = isAntigravity
           ? {
               kind: 'grant',
-              poolPath: poolPath.trim() || undefined,
-              accountId: accountId.trim() || undefined,
+              agyPath: agyPath.trim() || undefined,
+              proxyUrl: proxyUrl.trim() || undefined,
             }
           : mode === 'grant'
             ? {
@@ -797,8 +797,8 @@ window.__ModuleLoader__.load({
           setAccessKey('');
           setSecretKey('');
           setBaseUrl('');
-          setPoolPath('');
-          setAccountId('');
+          setAgyPath('');
+          setProxyUrl('');
           setFeedback({ ok: true, text: t('clearedSuccess') });
         } catch (err) {
           setFeedback({ ok: false, text: err.message });
@@ -884,25 +884,25 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('accountFilterLabel')),
+                  h('label', { className: 'bh-label' }, t('agyPathLabel')),
                   h('input', {
                     className: 'bh-input',
                     type: 'text',
-                    value: accountId,
-                    placeholder: t('accountFilterPlaceholder'),
-                    onChange: (e) => setAccountId(e.target.value),
+                    value: agyPath,
+                    placeholder: t('agyPathPlaceholder'),
+                    onChange: (e) => setAgyPath(e.target.value),
                   }),
                 ),
                 h(
                   'div',
                   { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('poolPathLabel')),
+                  h('label', { className: 'bh-label' }, t('proxyUrlLabel')),
                   h('input', {
                     className: 'bh-input',
                     type: 'text',
-                    value: poolPath,
-                    placeholder: t('poolPathPlaceholder'),
-                    onChange: (e) => setPoolPath(e.target.value),
+                    value: proxyUrl,
+                    placeholder: t('proxyUrlPlaceholder'),
+                    onChange: (e) => setProxyUrl(e.target.value),
                   }),
                 ),
               )
@@ -996,25 +996,25 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('accountFilterLabel')),
+                  h('label', { className: 'bh-label' }, t('agyPathLabel')),
                   h('input', {
                     className: 'bh-input',
                     type: 'text',
-                    value: accountId,
-                    placeholder: t('accountFilterPlaceholder'),
-                    onChange: (e) => setAccountId(e.target.value),
+                    value: agyPath,
+                    placeholder: t('agyPathPlaceholder'),
+                    onChange: (e) => setAgyPath(e.target.value),
                   }),
                 ),
                 h(
                   'div',
                   { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('poolPathLabel')),
+                  h('label', { className: 'bh-label' }, t('proxyUrlLabel')),
                   h('input', {
                     className: 'bh-input',
                     type: 'text',
-                    value: poolPath,
-                    placeholder: t('poolPathPlaceholder'),
-                    onChange: (e) => setPoolPath(e.target.value),
+                    value: proxyUrl,
+                    placeholder: t('proxyUrlPlaceholder'),
+                    onChange: (e) => setProxyUrl(e.target.value),
                   }),
                 ),
               )

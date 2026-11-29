@@ -6,7 +6,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS } from '../host/adapters/index.js';
-import { parseAntigravityPool } from '../host/adapters/antigravity.js';
+import { parseAgyUsageOutput } from '../host/adapters/antigravity.js';
 import { PROVIDER_ORDER } from '../host/providers.js';
 import { createRegistry } from '../host/registry.js';
 import { registerRoutes } from '../host/routes.js';
@@ -516,126 +516,120 @@ async function runAdapterTests() {
     assert.equal(vcUnsub.detail.subscribed, 'false');
   }
 
-  // Google Antigravity Pool parsing + HTTP/disk queries
+  // Google Antigravity official `agy -p /usage --output-format json` parsing + CLI invocation
   {
-    const samplePool = {
-      version: 1,
-      primaryAccountId: 'acc_primary',
-      activeAccountIds: { google: 'acc_primary' },
-      accounts: [
-        {
-          id: 'acc_primary',
-          email: 'user@example.com',
-          planTier: 'pro',
-          enabled: true,
-          quotas: {
-            google: {
-              remainingFraction: 0.6,
-              resetTime: '2026-11-28T20:00:00Z',
-              weeklyFraction: 0.75,
-              weeklyResetTime: '2026-12-05T10:00:00Z',
-              updatedAt: 1795883578972,
+    const sampleAgyJson = {
+      conversation_id: '',
+      status: 'SUCCESS',
+      response:
+        'Gemini Models\tWeekly Limit Remaining\t45%\t2026-12-05T10:41:42Z\n' +
+        'Gemini Models\tFive Hour Limit Remaining\t14%\t2026-11-29T12:09:42Z\n' +
+        'Claude and GPT models\tWeekly Limit Remaining\t99%\t2026-12-05T15:32:51Z\n' +
+        'Claude and GPT models\tFive Hour Limit Remaining\t100%\t1970-01-01T00:00:00Z\n',
+      command: {
+        name: 'usage',
+        data: {
+          groups: [
+            {
+              name: 'Gemini Models',
+              description: 'Gemini 4 Neon, Gemini 4 Argon, Gemini 3.8 Flash',
+              buckets: [
+                {
+                  id: 'gemini-weekly',
+                  name: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining_fraction: 0.45,
+                  reset_time: '2026-12-05T10:41:42Z',
+                },
+                {
+                  id: 'gemini-5h',
+                  name: 'Five Hour Limit Remaining',
+                  window: '5h',
+                  remaining_fraction: 0.14,
+                  reset_time: '2026-11-29T12:09:42Z',
+                },
+              ],
             },
-            argon: {
-              weeklyFraction: 0.9,
-              weeklyResetTime: '2026-12-05T10:00:00Z',
-              updatedAt: 1795883578972,
+            {
+              name: 'Claude and GPT models',
+              description: 'Claude Opus 5.5, Claude Sonnet 5.5, GPT-OSS 120B',
+              buckets: [
+                {
+                  id: '3p-weekly',
+                  name: 'Weekly Limit Remaining',
+                  window: 'weekly',
+                  remaining_fraction: 0.99,
+                  reset_time: '2026-12-05T15:32:51Z',
+                },
+                {
+                  id: '3p-5h',
+                  name: 'Five Hour Limit Remaining',
+                  window: '5h',
+                  remaining_fraction: 1,
+                  reset_time: '1970-01-01T00:00:00Z',
+                },
+              ],
             },
-            anthropic: {
-              remainingFraction: 0.95,
-              resetTime: '2026-11-28T21:00:00Z',
-              weeklyFraction: 0.98,
-              weeklyResetTime: '2026-12-05T15:00:00Z',
-              updatedAt: 1795883578972,
-            },
-          },
+          ],
         },
-        {
-          id: 'acc_2',
-          email: 'backup@example.com',
-          planTier: 'ultra',
-          enabled: true,
-          quotas: {
-            google: { remainingFraction: 1, weeklyFraction: 1 },
-          },
-        },
-      ],
+      },
     };
 
-    const parsed = parseAntigravityPool(samplePool);
+    const parsed = parseAgyUsageOutput(sampleAgyJson);
     assert.equal(parsed.currency, 'credits');
-    assert.equal(parsed.detail.planType, 'Pro');
-    assert.equal(parsed.detail.account, 'user@example.com');
-    assert.equal(parsed.detail.accounts, '2/2');
-    assert.equal(parsed.windows.length, 5);
+    assert.equal(parsed.detail.source, 'agy CLI (/usage)');
+    assert.equal(parsed.windows.length, 4);
     assert.equal(parsed.windows[0].label, 'Gemini 5h');
-    assert.equal(parsed.windows[0].usedPercent, 40);
+    assert.equal(parsed.windows[0].usedPercent, 86);
     assert.equal(parsed.windows[1].label, 'Gemini 7d');
-    assert.equal(parsed.windows[1].usedPercent, 25);
-    assert.equal(parsed.windows[2].label, 'Argon 7d');
-    assert.equal(parsed.windows[2].usedPercent, 10);
-    assert.equal(parsed.windows[3].label, 'Claude 5h');
-    assert.equal(parsed.windows[3].usedPercent, 5);
-    assert.equal(parsed.windows[4].label, 'Claude 7d');
-    assert.equal(parsed.windows[4].usedPercent, 2);
+    assert.equal(parsed.windows[1].usedPercent, 55);
+    assert.equal(parsed.windows[2].label, 'Claude 5h');
+    assert.equal(parsed.windows[2].usedPercent, 0);
+    assert.equal(parsed.windows[2].resetAt, undefined);
+    assert.equal(parsed.windows[3].label, 'Claude 7d');
+    assert.equal(parsed.windows[3].usedPercent, 1);
 
-    const byBackup = parseAntigravityPool(samplePool, { accountFilter: 'backup@example.com' });
-    assert.equal(byBackup.detail.planType, 'Ultra');
-    assert.equal(byBackup.windows[0].usedPercent, 0);
+    // Tab-text fallback if command.data.groups is absent
+    const fallbackParsed = parseAgyUsageOutput({
+      status: 'SUCCESS',
+      response: 'Gemini Models\tFive Hour Limit Remaining\t60%\t2026-11-29T12:09:42Z\n',
+    });
+    assert.equal(fallbackParsed.windows.length, 1);
+    assert.equal(fallbackParsed.windows[0].label, 'Gemini 5h');
+    assert.equal(fallbackParsed.windows[0].usedPercent, 40);
 
-    // Auth required failure
+    // Auth failure mapping
     await assert.rejects(
-      () => Promise.resolve().then(() => parseAntigravityPool({
-        accounts: [{ id: 'acc_1', enabled: true, authRequired: true, authError: 'Token revoked', quotas: {} }],
-      })),
+      () =>
+        ADAPTERS.antigravity.query(
+          { kind: 'grant', payload: { agyPath: 'C:\\fake\\agy.exe' } },
+          {
+            ...makeCtx(async () => ({ status: 200, json: {} })),
+            execCli: async () => {
+              const e = new Error('not logged in');
+              e.stderr = 'Please sign in first (401)';
+              throw e;
+            },
+          },
+        ),
       (e) => e.status === 'auth_failed' && e.code === 'AGY_AUTH_REQUIRED',
     );
 
-    // Disk read + HTTP refresh path
-    const tempDir = mkdtempSync(join(tmpdir(), 'bh-agy-test-'));
-    try {
-      const poolFile = join(tempDir, 'pool.json');
-      writeFileSync(poolFile, JSON.stringify(samplePool), 'utf8');
-      const diskRes = await ADAPTERS.antigravity.query(
-        { kind: 'grant', payload: { poolPath: poolFile } },
-        makeCtx(async () => ({ status: 404, json: {} })),
-      );
-      assert.equal(diskRes.detail.source, 'pool.json');
-      assert.equal(diskRes.windows.length, 5);
-
-      let refreshedCalled = false;
-      let getCount = 0;
-      const httpRes = await ADAPTERS.antigravity.query(
-        { kind: 'grant', payload: { source: 'agy-link' } },
-        {
-          ...makeCtx(async (url, opts) => {
-            if (url.endsWith('/plugins/agy-link/pool/refresh-quota')) {
-              refreshedCalled = true;
-              assert.equal(opts.method, 'POST');
-              return { status: 200, json: { ok: true, pending: true } };
-            }
-            if (url.endsWith('/plugins/agy-link/pool')) {
-              getCount += 1;
-              const next = structuredClone(samplePool);
-              if (getCount > 1) {
-                next.accounts[0].quotas.google.updatedAt += 5000;
-                next.accounts[0].quotas.google.remainingFraction = 0.5;
-              }
-              return { status: 200, json: next };
-            }
-            throw new Error(`Unexpected URL ${url}`);
-          }),
-          force: true,
-          localPort: 18999,
-          config: { antigravityPoolPath: '' },
+    // Success CLI execution + proxy env forwarding
+    const cliRes = await ADAPTERS.antigravity.query(
+      { kind: 'grant', payload: { agyPath: 'C:\\fake\\agy.exe', proxyUrl: 'http://127.0.0.1:7897' } },
+      {
+        ...makeCtx(async () => ({ status: 200, json: {} })),
+        execCli: async (binPath, args, opts) => {
+          assert.match(binPath, /agy\.exe$/);
+          assert.deepEqual(args, ['-p', '/usage', '--output-format', 'json', '--print-timeout', '25s']);
+          assert.equal(opts.env.HTTPS_PROXY, 'http://127.0.0.1:7897');
+          return { stdout: `log line before json\n${JSON.stringify(sampleAgyJson)}\n`, stderr: '' };
         },
-      );
-      assert.equal(refreshedCalled, true);
-      assert.equal(httpRes.detail.source, 'agy-link HTTP');
-      assert.equal(httpRes.windows[0].usedPercent, 50);
-    } finally {
-      rmSync(tempDir, { recursive: true, force: true });
-    }
+      },
+    );
+    assert.equal(cliRes.windows.length, 4);
+    assert.equal(cliRes.windows[0].usedPercent, 86);
   }
 }
 
@@ -648,17 +642,8 @@ async function runSchedulerAndRouteTests() {
   const tempDir = mkdtempSync(join(tmpdir(), 'bh-sched-test-'));
   try {
     const scheduleFilePath = join(tempDir, 'schedule.json');
-    const poolFile = join(tempDir, 'pool.json');
-    writeFileSync(poolFile, JSON.stringify({
-      version: 1,
-      accounts: [{
-        id: 'acc_1',
-        email: 'sched@example.com',
-        planTier: 'pro',
-        enabled: true,
-        quotas: { google: { remainingFraction: 0.8, weeklyFraction: 0.9 } },
-      }],
-    }), 'utf8');
+    const fakeAgyBin = join(tempDir, 'agy.exe');
+    writeFileSync(fakeAgyBin, '', 'utf8');
 
     const store = new Map();
     const routes = new Map();
@@ -697,14 +682,42 @@ async function runSchedulerAndRouteTests() {
       warnBalanceThreshold: 50,
       lowBalanceThreshold: 10,
       disabledProviders: {},
-      antigravityPoolPath: poolFile,
+      antigravityCliBin: fakeAgyBin,
       scheduleFilePath,
     };
 
-    const registry = createRegistry({ ctx, config, adapters: ADAPTERS });
+    const mockAdapters = {
+      ...ADAPTERS,
+      antigravity: {
+        ...ADAPTERS.antigravity,
+        query: (rec, qctx) =>
+          ADAPTERS.antigravity.query(rec, {
+            ...qctx,
+            execCli: async () => ({
+              stdout: JSON.stringify({
+                status: 'SUCCESS',
+                command: {
+                  name: 'usage',
+                  data: {
+                    groups: [
+                      {
+                        name: 'Gemini Models',
+                        buckets: [{ id: 'gemini-5h', window: '5h', remaining_fraction: 0.8 }],
+                      },
+                    ],
+                  },
+                },
+              }),
+              stderr: '',
+            }),
+          }),
+      },
+    };
+
+    const registry = createRegistry({ ctx, config, adapters: mockAdapters });
     const scheduler = createScheduler({ registry, config });
     registry.setScheduleProvider(() => scheduler.getScheduleState());
-    registerRoutes(ctx, registry, ADAPTERS, scheduler);
+    registerRoutes(ctx, registry, mockAdapters, scheduler);
     scheduler.start();
 
     assert.equal(scheduler.getScheduleState().enabled, false);

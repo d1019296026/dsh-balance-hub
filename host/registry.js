@@ -1,4 +1,4 @@
-import { hasLocalPoolSnapshot } from './adapters/antigravity.js';
+import { hasOfficialAgyCli } from './adapters/antigravity.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { describeAllCredentials, readProviderCredential } from './credentials.js';
 import { fetchJson } from './http.js';
@@ -17,16 +17,6 @@ export function createRegistry({ ctx, config, adapters }) {
   let revision = 0;
   let scheduleProvider = null;
 
-  function resolveLocalPort() {
-    try {
-      const ws = typeof ctx.get === 'function' ? ctx.get('webServer') : ctx.webServer;
-      const port = ws?.port;
-      return typeof port === 'number' && port > 0 ? port : undefined;
-    } catch {
-      return undefined;
-    }
-  }
-
   function currentSchedule() {
     return typeof scheduleProvider === 'function' ? scheduleProvider() : undefined;
   }
@@ -43,7 +33,7 @@ export function createRegistry({ ctx, config, adapters }) {
   function hasUsableSecret(id, record) {
     if (id === 'antigravity') {
       if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') return true;
-      return hasLocalPoolSnapshot(undefined, config) || resolveLocalPort() !== undefined;
+      return hasOfficialAgyCli(undefined, config);
     }
     if (!record) return false;
     if (record.kind === 'api-key') return Boolean(typeof record.key === 'string' && record.key.trim());
@@ -90,7 +80,7 @@ export function createRegistry({ ctx, config, adapters }) {
         label: adapters[id].meta.label,
         status: 'unconfigured',
         fetchedAt: 0,
-        source: id === 'antigravity' ? 'agy-link' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-cli' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       };
     });
 
@@ -150,14 +140,13 @@ export function createRegistry({ ctx, config, adapters }) {
         return unconfigured;
       }
 
-      const effectiveRecord = record ?? { kind: 'grant', payload: { source: 'agy-link' } };
+      const effectiveRecord = record ?? { kind: 'grant', payload: { source: 'agy-cli' } };
       let outcome;
       try {
         outcome = await adapter.query(effectiveRecord, {
           signal,
           force,
           config,
-          localPort: resolveLocalPort(),
           timeoutMs: config.requestTimeoutMs,
           maxBytes: config.maxResponseBytes,
           fetchJson,
@@ -183,7 +172,7 @@ export function createRegistry({ ctx, config, adapters }) {
         label: adapter.meta.label,
         fetchedAt: Date.now(),
         latencyMs: Date.now() - startedAt,
-        source: id === 'antigravity' ? 'agy-link' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-cli' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       };
 
       if (finalResult.status === 'ok' || finalResult.status === 'unconfigured') {
