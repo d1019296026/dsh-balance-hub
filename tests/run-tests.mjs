@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { ADAPTERS } from '../host/adapters/index.js';
 import { parseAgyUsageOutput } from '../host/adapters/antigravity.js';
 import { PROVIDER_ORDER } from '../host/providers.js';
+import { createPreferences } from '../host/preferences.js';
 import { createRegistry } from '../host/registry.js';
 import { registerRoutes } from '../host/routes.js';
 import { clampIntervalMinutes, createScheduler } from '../host/scheduler.js';
@@ -642,10 +643,12 @@ async function runSchedulerAndRouteTests() {
   const tempDir = mkdtempSync(join(tmpdir(), 'bh-sched-test-'));
   try {
     const scheduleFilePath = join(tempDir, 'schedule.json');
+    const preferencesFilePath = join(tempDir, 'preferences.json');
     const fakeAgyBin = join(tempDir, 'agy.exe');
     writeFileSync(fakeAgyBin, '', 'utf8');
 
     const store = new Map();
+    store.set('balance-hub/deepseek', { kind: 'api-key', key: 'sk-deepseek-test-key' });
     const routes = new Map();
     const disposers = [];
     const ctx = {
@@ -684,14 +687,30 @@ async function runSchedulerAndRouteTests() {
       disabledProviders: {},
       antigravityCliBin: fakeAgyBin,
       scheduleFilePath,
+      preferencesFilePath,
     };
 
+    let agyQueryCalls = 0;
+    let deepseekQueryCalls = 0;
     const mockAdapters = {
       ...ADAPTERS,
+      deepseek: {
+        ...ADAPTERS.deepseek,
+        query: async () => {
+          deepseekQueryCalls += 1;
+          return {
+            status: 'ok',
+            currency: 'CNY',
+            totalBalance: 88.5,
+            cashBalance: 88.5,
+          };
+        },
+      },
       antigravity: {
         ...ADAPTERS.antigravity,
-        query: (rec, qctx) =>
-          ADAPTERS.antigravity.query(rec, {
+        query: (rec, qctx) => {
+          agyQueryCalls += 1;
+          return ADAPTERS.antigravity.query(rec, {
             ...qctx,
             execCli: async () => ({
               stdout: JSON.stringify({
@@ -710,14 +729,16 @@ async function runSchedulerAndRouteTests() {
               }),
               stderr: '',
             }),
-          }),
+          });
+        },
       },
     };
 
-    const registry = createRegistry({ ctx, config, adapters: mockAdapters });
+    const preferences = createPreferences({ config, adapters: mockAdapters });
+    const registry = createRegistry({ ctx, config, adapters: mockAdapters, preferences });
     const scheduler = createScheduler({ registry, config });
     registry.setScheduleProvider(() => scheduler.getScheduleState());
-    registerRoutes(ctx, registry, mockAdapters, scheduler);
+    registerRoutes(ctx, registry, mockAdapters, scheduler, preferences);
     scheduler.start();
 
     assert.equal(scheduler.getScheduleState().enabled, false);
@@ -763,7 +784,82 @@ async function runSchedulerAndRouteTests() {
     assert.ok(okResp.json.schedule.nextRunAt > Date.now());
     const agyRow = okResp.json.state.providers.find((p) => p.provider === 'antigravity');
     assert.equal(agyRow.status, 'ok');
+    assert.equal(agyRow.enabled, true);
     assert.equal(agyRow.windows[0].usedPercent, 20);
+    assert.equal(agyQueryCalls, 1);
+    assert.equal(deepseekQueryCalls, 1);
+
+    // Per-account query toggle validation & enforcement
+    const badPrefUnknown = await invokeRoute('/api/balance-hub/preferences', 'PUT', {
+      provider: 'unknown-provider',
+      enabled: false,
+    });
+    assert.equal(badPrefUnknown.statusCode, 400);
+    assert.equal(badPrefUnknown.json.error.code, 'UNKNOWN_PROVIDER');
+
+    const badPrefType = await invokeRoute('/api/balance-hub/preferences', 'PUT', {
+      provider: 'deepseek',
+      enabled: 'no',
+    });
+    assert.equal(badPrefType.statusCode, 400);
+    assert.equal(badPrefType.json.error.code, 'INVALID_PREFERENCE');
+
+    // Disable antigravity only: deepseek still runs, antigravity is skipped and excluded from errors
+    const disableAgy = await invokeRoute('/api/balance-hub/preferences', 'PUT', {
+      provider: 'antigravity',
+      enabled: false,
+    });
+    assert.equal(disableAgy.statusCode, 200);
+    assert.equal(disableAgy.json.ok, true);
+    assert.equal(disableAgy.json.preferences.disabledProviders.antigravity, true);
+    assert.equal(disableAgy.json.preferences.enabledProviders.antigravity, false);
+    const agyDisabledRow = disableAgy.json.state.providers.find((p) => p.provider === 'antigravity');
+    assert.equal(agyDisabledRow.enabled, false);
+    assert.equal(agyDisabledRow.status, 'unsupported');
+    assert.equal(agyDisabledRow.error.code, 'DISABLED');
+    const agyCfg = disableAgy.json.state.configured.find((c) => c.id === 'antigravity');
+    assert.equal(agyCfg.configured, true);
+    assert.equal(agyCfg.enabled, false);
+
+    // Single refresh and scheduled run must NOT invoke antigravity adapter while disabled
+    const refreshDisabled = await invokeRoute('/api/balance-hub/refresh', 'POST', { provider: 'antigravity' });
+    assert.equal(refreshDisabled.statusCode, 200);
+    assert.equal(agyQueryCalls, 1);
+
+    await scheduler.triggerRun();
+    assert.equal(agyQueryCalls, 1);
+    assert.equal(deepseekQueryCalls, 2);
+
+    // Disable deepseek too: CNY summary drops to 0 and scheduler skips all queries
+    const disableDeepseek = await invokeRoute('/api/balance-hub/preferences', 'PUT', {
+      provider: 'deepseek',
+      enabled: false,
+    });
+    assert.equal(disableDeepseek.statusCode, 200);
+    assert.equal(disableDeepseek.json.state.summary.totalBalanceCny, 0);
+    assert.equal(disableDeepseek.json.state.summary.disabledCount, 2);
+    assert.equal(disableDeepseek.json.state.summary.errorCount, 0);
+
+    await scheduler.triggerRun();
+    assert.equal(agyQueryCalls, 1);
+    assert.equal(deepseekQueryCalls, 2);
+
+    // Persistence across preferences re-creation
+    const preferences2 = createPreferences({ config, adapters: mockAdapters });
+    assert.equal(preferences2.isDisabled('antigravity'), true);
+    assert.equal(preferences2.isDisabled('deepseek'), true);
+    assert.equal(preferences2.isEnabled('kimi'), true);
+
+    // Re-enabling deepseek restores querying
+    const enableDeepseek = await invokeRoute('/api/balance-hub/preferences', 'PUT', {
+      provider: 'deepseek',
+      enabled: true,
+    });
+    assert.equal(enableDeepseek.statusCode, 200);
+    const refreshDeepseek = await invokeRoute('/api/balance-hub/refresh', 'POST', { provider: 'deepseek' });
+    assert.equal(refreshDeepseek.statusCode, 200);
+    assert.equal(deepseekQueryCalls, 3);
+    assert.equal(refreshDeepseek.json.summary.totalBalanceCny, 88.5);
 
     // Persistence across scheduler re-creation
     scheduler.dispose();
@@ -804,19 +900,21 @@ function runSecurityTests() {
     assert.ok(!out.includes(secret), `Secret leaked in redact(): ${secret}`);
   }
 
-  // Summary calculation ignores USD and credits
+  // Summary calculation ignores USD, credits, and disabled providers
   const summary = summarize([
     { status: 'ok', currency: 'CNY', totalBalance: 100.12 },
     { status: 'ok', currency: 'USD', totalBalance: 50 },
     { status: 'ok', currency: 'credits' },
     { status: 'ok', currency: 'CNY', totalBalance: 25.38 },
     { status: 'unconfigured' },
+    { status: 'unsupported', enabled: false },
     { status: 'auth_failed' },
   ]);
   assert.equal(summary.totalBalanceCny, 125.5);
   assert.equal(summary.okCnyCount, 2);
   assert.equal(summary.okCount, 4);
   assert.equal(summary.unconfiguredCount, 1);
+  assert.equal(summary.disabledCount, 1);
   assert.equal(summary.errorCount, 1);
 
   // Manifest & locale integrity checks

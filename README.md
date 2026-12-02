@@ -22,8 +22,9 @@ dsh plugin add dsh-balance-hub
 1. 在 DSH 中打开 **Plugins → Add plugin**，输入 npm 包名 `dsh-balance-hub`、GitHub 仓库 `https://github.com/d1019296026/dsh-balance-hub` 或本地目录 `dsh-balance-hub`。
 2. 启用后，左侧栏会出现「余额」图标，点击打开面板。
 3. 展开对应供应商行即可录入凭据并点击「保存并测试」（谷歌 Antigravity 会自动检测本机官方 `agy` CLI）。所有密钥存储在 DSH 凭据库（`balance-hub/<provider>`）中，不会写入配置文件或日志，也不会通过 HTTP 接口或工具结果返回。
-4. 在面板顶部可开启或关闭**定时查询**，支持 5 / 15 / 30 / 60 分钟快捷预设或 1–1440 分钟自定义间隔，配置保存在 `~/.dsh/balance-hub-schedule.json`。
-5. 在新对话中可直接让智能体查询各账户余额与配额（内部调用 `balance_query` 工具）。
+4. 每个账户行右侧都提供独立的**查询开关**，可按需开启或关闭该账户的查询（状态持久化在 `~/.dsh/balance-hub-preferences.json`）；关闭后不删除凭据，刷新全部、定时查询与 `balance_query` 工具均会自动跳过。
+5. 在面板顶部可开启或关闭**定时查询**，支持 5 / 15 / 30 / 60 分钟快捷预设或 1–1440 分钟自定义间隔，配置保存在 `~/.dsh/balance-hub-schedule.json`。
+6. 在新对话中可直接让智能体查询各账户余额与配额（内部调用 `balance_query` 工具）。
 
 ## 安全与权限建议
 

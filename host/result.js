@@ -110,8 +110,13 @@ export function summarize(rows) {
   let configuredCount = 0;
   let errorCount = 0;
   let unconfiguredCount = 0;
+  let disabledCount = 0;
 
   for (const row of rows) {
+    if (row.status === 'unsupported') {
+      disabledCount += 1;
+      continue;
+    }
     if (row.status !== 'unconfigured') configuredCount += 1;
     if (row.status === 'ok') {
       okCount += 1;
@@ -121,7 +126,7 @@ export function summarize(rows) {
       }
     } else if (row.status === 'unconfigured') {
       unconfiguredCount += 1;
-    } else if (row.status !== 'unsupported') {
+    } else {
       errorCount += 1;
     }
   }
@@ -134,5 +139,6 @@ export function summarize(rows) {
     configuredCount,
     errorCount,
     unconfiguredCount,
+    disabledCount,
   };
 }

@@ -14,7 +14,7 @@ export function registerTool(ctx, registry) {
       '(DeepSeek, Zhipu API & Coding Plan, MiniMax API & Coding Plan, Kimi API & Coding Plan, ' +
       'Alibaba Bailian, Tencent Hunyuan, Volcano Engine API & Coding Plan, Xiaomi MiMo, Google Antigravity Plan). ' +
       'Returns one row per entry with its available balance or quota windows, cash and granted split when exposed, ' +
-      'and an error explaining entries that are unconfigured or failed. Results are cached for 60 seconds unless refresh is true.',
+      'and an error explaining entries that are unconfigured, disabled by toggle, or failed. Results are cached for 60 seconds unless refresh is true.',
     parameters: {
       type: 'object',
       properties: {

@@ -120,7 +120,8 @@ export function createScheduler({ registry, config = {}, onComplete }) {
     running = true;
     try {
       const snap = await registry.getStateSnapshot();
-      const hasConfigured = Array.isArray(snap?.configured) && snap.configured.some((c) => c.configured);
+      const hasConfigured =
+        Array.isArray(snap?.configured) && snap.configured.some((c) => c.configured && c.enabled !== false);
       if (!hasConfigured) {
         lastRunAt = Date.now();
         lastStatus = 'ok';

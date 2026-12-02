@@ -1,5 +1,6 @@
 import { ADAPTERS } from './host/adapters/index.js';
 import { normalizeConfig } from './host/config.js';
+import { createPreferences } from './host/preferences.js';
 import { createRegistry } from './host/registry.js';
 import { registerRoutes } from './host/routes.js';
 import { createScheduler } from './host/scheduler.js';
@@ -15,10 +16,11 @@ export const inject = ['credentials', 'webServer', 'connection'];
  */
 export function apply(ctx, rawConfig) {
   const config = normalizeConfig(rawConfig);
-  const registry = createRegistry({ ctx, config, adapters: ADAPTERS });
+  const preferences = createPreferences({ config, adapters: ADAPTERS });
+  const registry = createRegistry({ ctx, config, adapters: ADAPTERS, preferences });
   const scheduler = createScheduler({ registry, config });
   registry.setScheduleProvider(() => scheduler.getScheduleState());
-  registerRoutes(ctx, registry, ADAPTERS, scheduler);
+  registerRoutes(ctx, registry, ADAPTERS, scheduler, preferences);
   ctx.effect(() => {
     scheduler.start();
     return () => scheduler.dispose();

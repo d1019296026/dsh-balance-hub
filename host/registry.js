@@ -9,9 +9,9 @@ import { volcSign } from './sign/volc.js';
 
 /**
  * Create the shared query registry with bounded caching and per-provider inflight coalescing.
- * @param {{ ctx: any, config: any, adapters: Record<string, any> }} opts
+ * @param {{ ctx: any, config: any, adapters: Record<string, any>, preferences?: ReturnType<import('./preferences.js').createPreferences> }} opts
  */
-export function createRegistry({ ctx, config, adapters }) {
+export function createRegistry({ ctx, config, adapters, preferences }) {
   const cache = new Map();
   const inflight = new Map();
   let revision = 0;
@@ -21,11 +21,30 @@ export function createRegistry({ ctx, config, adapters }) {
     return typeof scheduleProvider === 'function' ? scheduleProvider() : undefined;
   }
 
+  function isProviderDisabled(id) {
+    if (preferences && typeof preferences.isDisabled === 'function') {
+      return preferences.isDisabled(id);
+    }
+    return Boolean(config.disabledProviders?.[id]);
+  }
+
+  function disabledRow(id, fetchedAt = 0) {
+    return {
+      provider: id,
+      label: adapters[id]?.meta?.label ?? id,
+      enabled: false,
+      status: 'unsupported',
+      fetchedAt,
+      error: { code: 'DISABLED', message: 'Query disabled', retryable: false },
+    };
+  }
+
   function baseRow(id) {
     const adapter = adapters[id];
     return {
       provider: id,
       label: adapter?.meta?.label ?? id,
+      enabled: !isProviderDisabled(id),
       fetchedAt: Date.now(),
     };
   }
@@ -44,8 +63,12 @@ export function createRegistry({ ctx, config, adapters }) {
     return false;
   }
 
-  function describeCredentials() {
-    return describeAllCredentials(ctx, adapters, config);
+  async function describeCredentials() {
+    const list = await describeAllCredentials(ctx, adapters, config);
+    return list.map((item) => ({
+      ...item,
+      enabled: !isProviderDisabled(item.id),
+    }));
   }
 
   /**
@@ -55,29 +78,25 @@ export function createRegistry({ ctx, config, adapters }) {
     const configured = await describeCredentials();
     const configuredById = Object.fromEntries(configured.map((item) => [item.id, item]));
     const providers = PROVIDER_ORDER.map((id) => {
-      if (config.disabledProviders?.[id]) {
-        return {
-          provider: id,
-          label: adapters[id].meta.label,
-          status: 'unsupported',
-          fetchedAt: 0,
-          error: { code: 'DISABLED', message: 'Disabled in config', retryable: false },
-        };
+      if (isProviderDisabled(id)) {
+        return disabledRow(id, 0);
       }
       const cfg = configuredById[id];
       if (!cfg?.configured) {
         return {
           provider: id,
           label: adapters[id].meta.label,
+          enabled: true,
           status: 'unconfigured',
           fetchedAt: 0,
         };
       }
       const hit = cache.get(id);
-      if (hit) return hit.result;
+      if (hit) return { ...hit.result, enabled: true };
       return {
         provider: id,
         label: adapters[id].meta.label,
+        enabled: true,
         status: 'unconfigured',
         fetchedAt: 0,
         source: id === 'antigravity' ? 'agy-cli' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
@@ -85,6 +104,7 @@ export function createRegistry({ ctx, config, adapters }) {
     });
 
     const schedule = currentSchedule();
+    const prefsState = preferences && typeof preferences.getState === 'function' ? preferences.getState() : undefined;
     return {
       revision,
       fetchedAt: Date.now(),
@@ -96,6 +116,7 @@ export function createRegistry({ ctx, config, adapters }) {
         lowBalanceThreshold: config.lowBalanceThreshold,
       },
       ...(schedule ? { schedule } : {}),
+      ...(prefsState ? { preferences: prefsState } : {}),
     };
   }
 
@@ -109,12 +130,8 @@ export function createRegistry({ ctx, config, adapters }) {
     if (!adapter) {
       throw new BalanceError('unsupported', 'UNKNOWN_PROVIDER', `Unknown provider "${id}"`, false);
     }
-    if (config.disabledProviders?.[id]) {
-      return {
-        ...baseRow(id),
-        status: 'unsupported',
-        error: { code: 'DISABLED', message: 'Disabled in config', retryable: false },
-      };
+    if (isProviderDisabled(id)) {
+      return disabledRow(id, Date.now());
     }
 
     if (!force) {
@@ -166,10 +183,15 @@ export function createRegistry({ ctx, config, adapters }) {
         };
       }
 
+      if (isProviderDisabled(id)) {
+        return disabledRow(id, Date.now());
+      }
+
       const finalResult = {
         ...outcome,
         provider: id,
         label: adapter.meta.label,
+        enabled: true,
         fetchedAt: Date.now(),
         latencyMs: Date.now() - startedAt,
         source: id === 'antigravity' ? 'agy-cli' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
@@ -218,6 +240,7 @@ export function createRegistry({ ctx, config, adapters }) {
     const snapshot = await getStateSnapshot();
     const mergedProviders = snapshot.providers.map((p) => rowMap[p.provider] ?? p);
     const schedule = currentSchedule();
+    const prefsState = preferences && typeof preferences.getState === 'function' ? preferences.getState() : undefined;
 
     return {
       revision,
@@ -231,6 +254,7 @@ export function createRegistry({ ctx, config, adapters }) {
         lowBalanceThreshold: config.lowBalanceThreshold,
       },
       ...(schedule ? { schedule } : {}),
+      ...(prefsState ? { preferences: prefsState } : {}),
     };
   }
 

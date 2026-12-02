@@ -34,6 +34,9 @@ export function normalizeConfig(raw) {
     disabledProviders,
     ...(Object.prototype.hasOwnProperty.call(cfg, 'antigravityCliBin') ? { antigravityCliBin: cfg.antigravityCliBin } : {}),
     ...(typeof cfg.scheduleFilePath === 'string' && cfg.scheduleFilePath.trim() ? { scheduleFilePath: cfg.scheduleFilePath.trim() } : {}),
+    ...(typeof cfg.preferencesFilePath === 'string' && cfg.preferencesFilePath.trim()
+      ? { preferencesFilePath: cfg.preferencesFilePath.trim() }
+      : {}),
     schedule,
   };
 }

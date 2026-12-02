@@ -42,8 +42,8 @@
         "zh": "余额总览"
       },
       "description": {
-        "en": "Sidebar panel & balance_query tool for 9 AI providers (API balances, Coding Plans, Google Antigravity quotas, customizable scheduled refresh).",
-        "zh": "侧栏「余额」面板与 balance_query 工具：集中查询 9 家 AI 供应商充值余额、Coding Plan、谷歌 Antigravity 配额，支持自定义定时刷新。"
+        "en": "Sidebar panel & balance_query tool for 9 AI providers (API balances, Coding Plans, Google Antigravity quotas, per-account query toggles, customizable scheduled refresh).",
+        "zh": "侧栏「余额」面板与 balance_query 工具：集中查询 9 家 AI 供应商充值余额、Coding Plan、谷歌 Antigravity 配额，支持单账户查询开关与自定义定时刷新。"
       },
       "icon": "./icon.svg",
       "author": "d1019296026",
@@ -63,10 +63,17 @@
           "antigravity"
         ],
         "sortKeys": {
-          "updated_at": 1795942964
+          "updated_at": 1796198385
         }
       },
       "versions": [
+        {
+          "version": "0.2.2",
+          "publishTimestamp": 1796198385,
+          "source": {
+            "type": "npm"
+          }
+        },
         {
           "version": "0.2.1",
           "publishTimestamp": 1795942964,

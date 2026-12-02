@@ -97,8 +97,9 @@ async function readJsonBody(req, { optional = false } = {}) {
  * @param {ReturnType<import('./registry.js').createRegistry>} registry
  * @param {Record<string, any>} adapters
  * @param {ReturnType<import('./scheduler.js').createScheduler>} [scheduler]
+ * @param {ReturnType<import('./preferences.js').createPreferences>} [preferences]
  */
-export function registerRoutes(ctx, registry, adapters, scheduler) {
+export function registerRoutes(ctx, registry, adapters, scheduler, preferences) {
   let lastFullRefreshAt = 0;
 
   ctx.effect(() => registerProtectedRoute(ctx, {
@@ -261,4 +262,36 @@ export function registerRoutes(ctx, registry, adapters, scheduler) {
       sendJson(res, 200, { ok: true, schedule, state: await registry.getStateSnapshot() });
     },
   }), 'dsh-balance-hub: schedule route');
+
+  ctx.effect(() => registerProtectedRoute(ctx, {
+    kind: 'exact',
+    path: '/api/balance-hub/preferences',
+    handler: async (req, res) => {
+      if (!preferences) {
+        sendJson(res, 501, { error: { code: 'PREFERENCES_UNAVAILABLE', message: 'Preferences are not configured' } });
+        return;
+      }
+      if (req.method === 'GET') {
+        sendJson(res, 200, preferences.getState());
+        return;
+      }
+      if (req.method !== 'PUT' && req.method !== 'POST') {
+        sendJson(res, 405, { error: { code: 'METHOD_NOT_ALLOWED', message: 'GET or PUT required' } });
+        return;
+      }
+      let result;
+      try {
+        const body = await readJsonBody(req);
+        result = preferences.update(body);
+      } catch (err) {
+        const status = err.code === 'PAYLOAD_TOO_LARGE' ? 413 : err.code === 'UNSUPPORTED_MEDIA_TYPE' ? 415 : 400;
+        sendJson(res, status, { error: { code: err.code ?? 'INVALID_REQUEST', message: redact(err.message) } });
+        return;
+      }
+      for (const id of result.changedIds) {
+        registry.invalidate(id);
+      }
+      sendJson(res, 200, { ok: true, preferences: result.state, state: await registry.getStateSnapshot() });
+    },
+  }), 'dsh-balance-hub: preferences route');
 }

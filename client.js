@@ -26,10 +26,15 @@ window.__ModuleLoader__.load({
       network_error: '网络错误',
       timeout: '请求超时',
       parse_error: '响应无法解析',
-      unsupported: '已停用',
+      unsupported: '已关闭查询',
       totalCny: '合计（CNY）',
       summaryNote: '不含 USD 与额度型账户',
       configuredCount: '已配置 {n}/{total}',
+      enabledCount: '已开启查询 {n}/{total}',
+      toggleQueryOn: '开启查询',
+      toggleQueryOff: '关闭查询',
+      queryDisabledHint: '已关闭此账户查询；刷新全部、定时查询与工具查询将自动跳过。',
+      savedDisabledSuccess: '凭据已保存（当前已关闭查询）',
       cash: '现金',
       granted: '赠送',
       frozen: '冻结',
@@ -111,10 +116,15 @@ window.__ModuleLoader__.load({
       network_error: 'Network error',
       timeout: 'Timeout',
       parse_error: 'Parse error',
-      unsupported: 'Disabled',
+      unsupported: 'Query off',
       totalCny: 'Total (CNY)',
       summaryNote: 'Excludes USD & quota plans',
       configuredCount: 'Configured {n}/{total}',
+      enabledCount: 'Query on {n}/{total}',
+      toggleQueryOn: 'Enable query',
+      toggleQueryOff: 'Disable query',
+      queryDisabledHint: 'Query is disabled for this account; refresh all, scheduled runs, and tool calls will skip it.',
+      savedDisabledSuccess: 'Credentials saved (query is currently off)',
       cash: 'Cash',
       granted: 'Granted',
       frozen: 'Frozen',
@@ -427,22 +437,69 @@ window.__ModuleLoader__.load({
       .bh-item + .bh-item {
         border-top: 1px solid var(--dsw-alias-border-l2);
       }
+      .bh-row-wrap {
+        display: flex;
+        align-items: center;
+      }
+      .bh-row-wrap:hover {
+        background: var(--dsw-alias-interactive-bg-hover);
+      }
+      .bh-item-disabled .bh-row {
+        opacity: 0.6;
+      }
       .bh-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        padding: 12px 14px;
+        padding: 12px 6px 12px 14px;
         cursor: pointer;
         background: transparent;
         border: none;
-        width: 100%;
+        flex: 1 1 auto;
+        min-width: 0;
         text-align: left;
         color: inherit;
         font: inherit;
       }
-      .bh-row:hover {
-        background: var(--dsw-alias-interactive-bg-hover);
+      .bh-switch-cell {
+        display: flex;
+        align-items: center;
+        padding: 0 14px 0 6px;
+        flex: 0 0 auto;
+      }
+      .bh-switch {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        width: 34px;
+        height: 20px;
+        padding: 2px;
+        border: none;
+        border-radius: 999px;
+        background: var(--dsw-alias-border-l3);
+        cursor: pointer;
+        transition: background 0.16s ease, opacity 0.16s ease;
+        box-sizing: border-box;
+      }
+      .bh-switch-on {
+        background: var(--dsw-alias-button-primary-fill);
+      }
+      .bh-switch:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+      .bh-switch-thumb {
+        width: 16px;
+        height: 16px;
+        border-radius: 999px;
+        background: #ffffff;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+        transition: transform 0.16s ease;
+        transform: translateX(0);
+      }
+      .bh-switch-on .bh-switch-thumb {
+        transform: translateX(14px);
       }
       .bh-row-left {
         display: flex;
@@ -707,7 +764,7 @@ window.__ModuleLoader__.load({
       return supported.includes(cfg?.kind) ? cfg.kind : supported[0];
     }
 
-    function ProviderDrawer({ row, cfg, t, onSave, onClear, onRefreshOne, busy }) {
+    function ProviderDrawer({ row, cfg, isEnabled, t, onSave, onClear, onRefreshOne, busy }) {
       const isAntigravity = row.provider === 'antigravity';
       const supportsBoth = Array.isArray(cfg?.supportedKinds) && cfg.supportedKinds.length > 1;
       const [mode, setMode] = useState(() => resolveSupportedMode(cfg));
@@ -783,7 +840,7 @@ window.__ModuleLoader__.load({
           setApiKey('');
           setAccessKey('');
           setSecretKey('');
-          setFeedback({ ok: true, text: t('savedSuccess') });
+          setFeedback({ ok: true, text: isEnabled ? t('savedSuccess') : t('savedDisabledSuccess') });
         } catch (err) {
           setFeedback({ ok: false, text: err.message });
         }
@@ -819,14 +876,15 @@ window.__ModuleLoader__.load({
             {
               type: 'button',
               className: 'bh-btn',
-              disabled: busy || !cfg?.configured,
+              disabled: busy || !cfg?.configured || !isEnabled,
               onClick: () => onRefreshOne(row.provider),
             },
             t('refreshOne'),
           ),
+          !isEnabled && h('span', { className: 'bh-meta' }, t('queryDisabledHint')),
           row.latencyMs !== undefined &&
             h('span', { className: 'bh-meta' }, `${row.latencyMs} ms`),
-          row.error?.message &&
+          row.error?.message && row.error?.code !== 'DISABLED' &&
             h('span', { className: 'bh-amount-error', style: { maxWidth: 'none', whiteSpace: 'normal' } }, row.error.message),
         ),
         detailEntries.length > 0 &&
@@ -989,36 +1047,7 @@ window.__ModuleLoader__.load({
                     }),
                   ),
               ),
-          isAntigravity
-            ? h(
-                React.Fragment,
-                null,
-                h(
-                  'div',
-                  { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('agyPathLabel')),
-                  h('input', {
-                    className: 'bh-input',
-                    type: 'text',
-                    value: agyPath,
-                    placeholder: t('agyPathPlaceholder'),
-                    onChange: (e) => setAgyPath(e.target.value),
-                  }),
-                ),
-                h(
-                  'div',
-                  { className: 'bh-field' },
-                  h('label', { className: 'bh-label' }, t('proxyUrlLabel')),
-                  h('input', {
-                    className: 'bh-input',
-                    type: 'text',
-                    value: proxyUrl,
-                    placeholder: t('proxyUrlPlaceholder'),
-                    onChange: (e) => setProxyUrl(e.target.value),
-                  }),
-                ),
-              )
-            : mode === 'api-key' &&
+          !isAntigravity && mode === 'api-key' &&
             h(
               'div',
               { className: 'bh-field' },
@@ -1189,6 +1218,7 @@ window.__ModuleLoader__.load({
         const [expandedId, setExpandedId] = useState(null);
         const [refreshing, setRefreshing] = useState(false);
         const [busyProvider, setBusyProvider] = useState(null);
+        const [togglingProvider, setTogglingProvider] = useState(null);
         const [scheduleBusy, setScheduleBusy] = useState(false);
         const [banner, setBanner] = useState(null);
 
@@ -1305,9 +1335,26 @@ window.__ModuleLoader__.load({
           }
         };
 
+        const handleToggleProvider = async (id, nextEnabled) => {
+          setTogglingProvider(id);
+          setBanner(null);
+          try {
+            const res = await apiRequest('/api/balance-hub/preferences', {
+              method: 'PUT',
+              body: JSON.stringify({ provider: id, enabled: nextEnabled }),
+            });
+            if (res?.state) setState(res.state);
+          } catch (err) {
+            setBanner({ error: true, text: err.message });
+          } finally {
+            setTogglingProvider(null);
+          }
+        };
+
         const providers = state?.providers ?? [];
         const configuredMap = Object.fromEntries((state?.configured ?? []).map((c) => [c.id, c]));
         const configuredCount = (state?.configured ?? []).filter((c) => c.configured).length;
+        const enabledCount = providers.filter((p) => p.enabled !== false && p.status !== 'unsupported').length;
         const latestFetched = providers.reduce((max, p) => (p.fetchedAt && p.fetchedAt > max ? p.fetchedAt : max), 0);
 
         return h(
@@ -1361,7 +1408,7 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bh-meta' },
-                  t('configuredCount', { n: configuredCount, total: providers.length || 13 }),
+                  `${t('configuredCount', { n: configuredCount, total: providers.length || 13 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 13 })}`,
                 ),
               ),
             state?.schedule &&
@@ -1377,6 +1424,7 @@ window.__ModuleLoader__.load({
               providers.map((row) => {
                 const cfg = configuredMap[row.provider];
                 const isOpen = expandedId === row.provider;
+                const isEnabled = row.enabled !== false && cfg?.enabled !== false && row.status !== 'unsupported';
                 const tone = statusTone(row, cfg, state?.thresholds);
                 const dotTitle =
                   tone === 'warn'
@@ -1430,47 +1478,71 @@ window.__ModuleLoader__.load({
 
                 return h(
                   'div',
-                  { key: row.provider, className: 'bh-item' },
+                  { key: row.provider, className: `bh-item ${isEnabled ? '' : 'bh-item-disabled'}` },
                   h(
-                    'button',
-                    {
-                      type: 'button',
-                      className: 'bh-row',
-                      'aria-expanded': isOpen,
-                      onClick: () => setExpandedId(isOpen ? null : row.provider),
-                    },
+                    'div',
+                    { className: 'bh-row-wrap' },
                     h(
-                      'div',
-                      { className: 'bh-row-left' },
-                      h('span', { className: `bh-dot bh-dot-${tone}`, title: dotTitle || undefined }),
+                      'button',
+                      {
+                        type: 'button',
+                        className: 'bh-row',
+                        'aria-expanded': isOpen,
+                        onClick: () => setExpandedId(isOpen ? null : row.provider),
+                      },
                       h(
                         'div',
-                        { className: 'bh-name-col' },
+                        { className: 'bh-row-left' },
+                        h('span', { className: `bh-dot bh-dot-${tone}`, title: dotTitle || undefined }),
                         h(
                           'div',
-                          { className: 'bh-name-line' },
-                          h('span', { className: 'bh-name' }, row.label),
-                          row.detail?.planType && h('span', { className: 'bh-tag' }, row.detail.planType),
-                          row.detail?.mode && h('span', { className: 'bh-tag' }, row.detail.mode),
-                          cfg?.autoDetected && h('span', { className: 'bh-tag' }, t('autoLinked')),
+                          { className: 'bh-name-col' },
+                          h(
+                            'div',
+                            { className: 'bh-name-line' },
+                            h('span', { className: 'bh-name' }, row.label),
+                            row.detail?.planType && h('span', { className: 'bh-tag' }, row.detail.planType),
+                            row.detail?.mode && h('span', { className: 'bh-tag' }, row.detail.mode),
+                            cfg?.autoDetected && h('span', { className: 'bh-tag' }, t('autoLinked')),
+                          ),
+                          subText && h('span', { className: 'bh-sub' }, subText),
                         ),
-                        subText && h('span', { className: 'bh-sub' }, subText),
+                      ),
+                      h(
+                        'div',
+                        { className: 'bh-row-right' },
+                        rightNode,
+                        !cfg?.configured &&
+                          isEnabled &&
+                          !isOpen &&
+                          h('span', { className: 'bh-tag' }, t('configure')),
+                        h('span', { className: 'bh-chevron' }, isOpen ? '⌄' : '›'),
                       ),
                     ),
                     h(
                       'div',
-                      { className: 'bh-row-right' },
-                      rightNode,
-                      !cfg?.configured &&
-                        !isOpen &&
-                        h('span', { className: 'bh-tag' }, t('configure')),
-                      h('span', { className: 'bh-chevron' }, isOpen ? '⌄' : '›'),
+                      { className: 'bh-switch-cell' },
+                      h(
+                        'button',
+                        {
+                          type: 'button',
+                          role: 'switch',
+                          'aria-checked': isEnabled,
+                          'aria-label': `${row.label}: ${isEnabled ? t('toggleQueryOff') : t('toggleQueryOn')}`,
+                          title: isEnabled ? t('toggleQueryOff') : t('toggleQueryOn'),
+                          className: `bh-switch ${isEnabled ? 'bh-switch-on' : ''}`,
+                          disabled: togglingProvider === row.provider,
+                          onClick: () => handleToggleProvider(row.provider, !isEnabled),
+                        },
+                        h('span', { className: 'bh-switch-thumb' }),
+                      ),
                     ),
                   ),
                   isOpen &&
                     h(ProviderDrawer, {
                       row,
                       cfg,
+                      isEnabled,
                       t,
                       busy: busyProvider === row.provider,
                       onSave: handleSave,
