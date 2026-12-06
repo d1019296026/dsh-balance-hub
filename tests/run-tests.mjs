@@ -413,6 +413,59 @@ async function runAdapterTests() {
     assert.equal(bss.totalBalance, 10000);
     assert.equal(bss.cashBalance, 9500);
     assert.equal(bss.creditLimit, 500);
+
+    // Regression: QueryAccountBill answers Code:"Success" (not "200"); the
+    // spend lookup must accept it and sum PretaxAmount instead of failing.
+    const billBss = await ADAPTERS.bailian.query(
+      { kind: 'grant', payload: { accessKey: 'LTAI_TEST', secretKey: 'SEC_TEST' } },
+      makeCtx(async (url) => {
+        assert.ok(url.startsWith('https://business.aliyuncs.com/?'));
+        if (url.includes('Action=QueryAccountBill')) {
+          return {
+            status: 200,
+            json: {
+              Code: 'Success',
+              Message: 'Successful!',
+              Success: true,
+              Data: {
+                TotalCount: 2,
+                Items: { Item: [{ PretaxAmount: 1.2345 }, { PretaxAmount: 2 }] },
+              },
+            },
+          };
+        }
+        return {
+          status: 200,
+          json: {
+            Code: '200',
+            Success: true,
+            Data: { AvailableAmount: '10000.00', AvailableCashAmount: '9500.00', CreditAmount: '500.00', Currency: 'CNY' },
+          },
+        };
+      }),
+    );
+    assert.equal(billBss.totalBalance, 10000);
+    assert.equal(billBss.todaySpend, 3.23);
+    assert.equal(billBss.detail.todayBillCount, 2);
+    assert.ok(billBss.detail.todaySpendSource.startsWith('QueryAccountBill'));
+    assert.equal(billBss.detail.todaySpendError, undefined);
+
+    // A genuine bill failure still degrades without breaking the balance row.
+    const billFail = await ADAPTERS.bailian.query(
+      { kind: 'grant', payload: { accessKey: 'LTAI_TEST', secretKey: 'SEC_TEST' } },
+      makeCtx(async (url) => {
+        if (url.includes('Action=QueryAccountBill')) {
+          return { status: 200, json: { Code: 'NoPermission', Message: 'denied', Success: false } };
+        }
+        return {
+          status: 200,
+          json: { Code: '200', Success: true, Data: { AvailableAmount: '10000.00', Currency: 'CNY' } },
+        };
+      }),
+    );
+    assert.equal(billFail.totalBalance, 10000);
+    assert.equal(billFail.todaySpend, undefined);
+    assert.equal(billFail.detail.todaySpendError, 'denied');
   }
 
   // 7. Hunyuan (fen -> yuan)

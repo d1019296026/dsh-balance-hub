@@ -49,7 +49,11 @@ async function fetchTodaySpend({ p, host, ctx }) {
     });
 
     const code = json?.Code;
-    if (status >= 400 || code !== '200' || json?.Success !== true) {
+    // QueryAccountBill answers with Code:"Success" on success, while
+    // QueryAccountBalance answers with Code:"200". Accept both so the
+    // bill query is not mistaken for a failure.
+    const codeOk = code === 'Success' || code === '200';
+    if (status >= 400 || !codeOk || json?.Success !== true) {
       throw new BalanceError('upstream_error', code || `HTTP_${status}`, json?.Message || `Code=${code || status}`, status >= 500);
     }
 

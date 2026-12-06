@@ -1,6 +1,6 @@
 {
   "name": "dsh-balance-hub",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "type": "module",
   "description": "Query recharge balances, today's spend and Plan quotas of 9 AI providers (including Coding Plans, Google Antigravity, per-account toggles and scheduled refresh) in one sidebar panel and via a balance_query tool.",
   "license": "MIT",
