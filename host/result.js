@@ -111,6 +111,9 @@ export function summarize(rows) {
   let errorCount = 0;
   let unconfiguredCount = 0;
   let disabledCount = 0;
+  let todaySpendCny = 0;
+  let todaySpendUsd = 0;
+  let todaySpendCount = 0;
 
   for (const row of rows) {
     if (row.status === 'unsupported') {
@@ -124,6 +127,11 @@ export function summarize(rows) {
         totalCny += row.totalBalance;
         okCnyCount += 1;
       }
+      if (typeof row.todaySpend === 'number' && Number.isFinite(row.todaySpend)) {
+        todaySpendCount += 1;
+        if (row.currency === 'USD') todaySpendUsd += row.todaySpend;
+        else todaySpendCny += row.todaySpend;
+      }
     } else if (row.status === 'unconfigured') {
       unconfiguredCount += 1;
     } else {
@@ -134,6 +142,9 @@ export function summarize(rows) {
   return {
     currency: 'CNY',
     totalBalanceCny: Math.round(totalCny * 100) / 100,
+    todaySpendCny: Math.round(todaySpendCny * 100) / 100,
+    todaySpendUsd: Math.round(todaySpendUsd * 100) / 100,
+    todaySpendCount,
     okCnyCount,
     okCount,
     configuredCount,

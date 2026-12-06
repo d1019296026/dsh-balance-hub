@@ -10,7 +10,7 @@ window.__ModuleLoader__.load({
 
     const zh = {
       panel: '余额',
-      title: '账户充值余额',
+      title: '账户充值余额 · 今日消费',
       refresh: '刷新全部',
       refreshing: '刷新中…',
       refreshOne: '刷新此项',
@@ -29,6 +29,11 @@ window.__ModuleLoader__.load({
       unsupported: '已关闭查询',
       totalCny: '合计（CNY）',
       summaryNote: '不含 USD 与额度型账户',
+      todaySpendCny: '今日消费（CNY）',
+      todaySpendUsd: '今日消费（USD）',
+      todaySpendNote: '按供应商账单口径统计，部分平台存在出账延迟',
+      todaySpend: '今日',
+      todaySpendUnavailable: '今日消费：该平台无消费接口',
       configuredCount: '已配置 {n}/{total}',
       enabledCount: '已开启查询 {n}/{total}',
       toggleQueryOn: '开启查询',
@@ -100,7 +105,7 @@ window.__ModuleLoader__.load({
 
     const en = {
       panel: 'Balance',
-      title: 'Account balances',
+      title: 'Account balances · Today',
       refresh: 'Refresh all',
       refreshing: 'Refreshing…',
       refreshOne: 'Refresh',
@@ -119,6 +124,11 @@ window.__ModuleLoader__.load({
       unsupported: 'Query off',
       totalCny: 'Total (CNY)',
       summaryNote: 'Excludes USD & quota plans',
+      todaySpendCny: 'Today (CNY)',
+      todaySpendUsd: 'Today (USD)',
+      todaySpendNote: 'Provider billing figures; some platforms settle with a delay',
+      todaySpend: 'Today',
+      todaySpendUnavailable: 'Today: no spend API for this provider',
       configuredCount: 'Configured {n}/{total}',
       enabledCount: 'Query on {n}/{total}',
       toggleQueryOn: 'Enable query',
@@ -259,6 +269,12 @@ window.__ModuleLoader__.load({
         parts.push(`${w.label} ${t('codingRemaining')} ${rem}%${reset}`);
       }
       return parts.join(' · ');
+    }
+
+    function formatSpendCompact(currency, amount) {
+      if (typeof amount !== 'number' || !Number.isFinite(amount)) return '';
+      const symbol = currency === 'USD' ? '$' : '¥';
+      return `${symbol}${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
     }
 
     function statusTone(row, cfg, thresholds) {
@@ -425,6 +441,43 @@ window.__ModuleLoader__.load({
         font-size: 20px;
         font-weight: 600;
         font-variant-numeric: tabular-nums;
+      }
+      .bh-summary-spend {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding: 10px 16px;
+        border-radius: 12px;
+        border: 1px solid var(--dsw-alias-border-l3);
+        background: var(--dsw-alias-bg-layer-2);
+      }
+      .bh-summary-spend-value {
+        font-size: 16px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--dsw-alias-label-primary);
+      }
+      .bh-summary-spend-sep {
+        color: var(--dsw-alias-border-l3);
+      }
+      .bh-spend-badge {
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        padding: 1px 7px;
+        border-radius: 999px;
+        border: 1px solid var(--dsw-alias-border-l3);
+        background: var(--dsw-alias-bg-layer-2);
+        color: var(--dsw-alias-label-secondary);
+        white-space: nowrap;
+      }
+      .bh-spend-badge-zero {
+        opacity: 0.7;
+      }
+      .bh-spend-badge-na {
+        opacity: 0.5;
+        font-weight: 500;
       }
       .bh-list {
         display: flex;
@@ -1411,6 +1464,23 @@ window.__ModuleLoader__.load({
                   `${t('configuredCount', { n: configuredCount, total: providers.length || 13 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 13 })}`,
                 ),
               ),
+            state &&
+              (state.summary?.todaySpendCount ?? 0) > 0 &&
+              h(
+                'div',
+                { className: 'bh-summary-spend' },
+                h('span', { className: 'bh-meta' }, t('todaySpendCny')),
+                h('span', { className: 'bh-summary-spend-value' }, formatSpendCompact('CNY', state.summary?.todaySpendCny ?? 0)),
+                (state.summary?.todaySpendUsd ?? 0) > 0 &&
+                  h(
+                    React.Fragment,
+                    null,
+                    h('span', { className: 'bh-summary-spend-sep' }, '|'),
+                    h('span', { className: 'bh-meta' }, t('todaySpendUsd')),
+                    h('span', { className: 'bh-summary-spend-value' }, formatSpendCompact('USD', state.summary.todaySpendUsd)),
+                  ),
+                h('span', { className: 'bh-meta' }, `· ${t('todaySpendNote')}`),
+              ),
             state?.schedule &&
               h(ScheduleBar, {
                 schedule: state.schedule,
@@ -1476,6 +1546,37 @@ window.__ModuleLoader__.load({
                   rightNode = h('span', { className: 'bh-amount-error', title: row.error?.message || errMsg }, errMsg);
                 }
 
+                // Per-account "today's spend" badge: shown for money accounts whose provider reports spend.
+                let spendNode = null;
+                if (row.status === 'ok' && row.currency !== 'credits') {
+                  if (typeof row.todaySpend === 'number' && Number.isFinite(row.todaySpend)) {
+                    const spendTitle = [
+                      row.detail?.todaySpendSource ? `${t('todaySpend')}: ${row.detail.todaySpendSource}` : '',
+                      typeof row.detail?.todayBillCount === 'number' ? `${row.detail.todayBillCount} 条账单` : '',
+                      row.detail?.todaySpendNote ? String(row.detail.todaySpendNote) : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · ');
+                    spendNode = h(
+                      'span',
+                      {
+                        className: `bh-spend-badge ${row.todaySpend === 0 ? 'bh-spend-badge-zero' : ''}`,
+                        title: spendTitle || t('todaySpend'),
+                      },
+                      `${t('todaySpend')} ${formatSpendCompact(row.currency, row.todaySpend)}`,
+                    );
+                  } else if (row.currency === 'CNY' || row.currency === 'USD') {
+                    spendNode = h(
+                      'span',
+                      {
+                        className: 'bh-spend-badge bh-spend-badge-na',
+                        title: row.detail?.todaySpendError ? String(row.detail.todaySpendError) : t('todaySpendUnavailable'),
+                      },
+                      `${t('todaySpend')} —`,
+                    );
+                  }
+                }
+
                 return h(
                   'div',
                   { key: row.provider, className: `bh-item ${isEnabled ? '' : 'bh-item-disabled'}` },
@@ -1511,6 +1612,7 @@ window.__ModuleLoader__.load({
                       h(
                         'div',
                         { className: 'bh-row-right' },
+                        spendNode,
                         rightNode,
                         !cfg?.configured &&
                           isEnabled &&

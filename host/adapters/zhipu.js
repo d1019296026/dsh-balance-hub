@@ -1,5 +1,6 @@
 import { httpErrorFromStatus } from '../http.js';
 import { BalanceError, resolveBaseUrl, roundMoney, safeRawSnippet, toFiniteNumber } from '../result.js';
+import { applySpend } from '../spend.js';
 import { parseGlmQuota, quotaDetail } from './coding-plan.js';
 
 export const meta = {
@@ -52,6 +53,21 @@ async function queryBigmodelGlobal(key, ctx) {
     totalBalance: roundMoney(total),
     detail: { raw: safeRawSnippet(json, 1200) },
   };
+}
+
+/**
+ * Attach the report's inline `todaySpendAmount` (元) as today's spend.
+ * The domestic `query-customer-account-report` response already carries it, so
+ * no extra request is issued for this provider.
+ * @param {Record<string, any>} result
+ * @param {any} d
+ * @returns {Record<string, any>}
+ */
+function applyReportSpend(result, d) {
+  return applySpend(result, {
+    amount: toFiniteNumber(d?.todaySpendAmount),
+    source: 'todaySpendAmount (实时)',
+  });
 }
 
 export async function query(record, ctx) {
@@ -108,7 +124,7 @@ export async function query(record, ctx) {
     if (d[field] !== undefined && d[field] !== null) detail[field] = d[field];
   }
 
-  return {
+  const result = {
     status: 'ok',
     currency: url.hostname.toLowerCase() === 'api.z.ai' ? 'USD' : 'CNY',
     totalBalance: roundMoney(available),
@@ -117,4 +133,5 @@ export async function query(record, ctx) {
     creditLimit: roundMoney(d.availableCreditBalance),
     detail,
   };
+  return applyReportSpend(result, d);
 }

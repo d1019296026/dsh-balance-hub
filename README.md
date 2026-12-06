@@ -1,6 +1,6 @@
 # dsh-balance-hub (余额总览)
 
-在 DeepSeek Harness（DSH）侧栏「余额」面板与 Agent 工具 `balance_query` 中，集中查询 9 家 AI 供应商的账户充值余额与 Plan 套餐配额（共 13 个条目），并支持可自定义分钟间隔的定时刷新：
+在 DeepSeek Harness（DSH）侧栏「余额」面板与 Agent 工具 `balance_query` 中，集中查询 9 家 AI 供应商的账户充值余额、**今日消费**与 Plan 套餐配额（共 13 个条目），并支持可自定义分钟间隔的定时刷新：
 
 - **DeepSeek**（API Key）
 - **智谱 API** & **智谱 Coding Plan**（可分别配置同时显示）
@@ -24,7 +24,22 @@ dsh plugin add dsh-balance-hub
 3. 展开对应供应商行即可录入凭据并点击「保存并测试」（谷歌 Antigravity 会自动检测本机官方 `agy` CLI）。所有密钥存储在 DSH 凭据库（`balance-hub/<provider>`）中，不会写入配置文件或日志，也不会通过 HTTP 接口或工具结果返回。
 4. 每个账户行右侧都提供独立的**查询开关**，可按需开启或关闭该账户的查询（状态持久化在 `~/.dsh/balance-hub-preferences.json`）；关闭后不删除凭据，刷新全部、定时查询与 `balance_query` 工具均会自动跳过。
 5. 在面板顶部可开启或关闭**定时查询**，支持 5 / 15 / 30 / 60 分钟快捷预设或 1–1440 分钟自定义间隔，配置保存在 `~/.dsh/balance-hub-schedule.json`。
-6. 在新对话中可直接让智能体查询各账户余额与配额（内部调用 `balance_query` 工具）。
+6. 在新对话中可直接让智能体查询各账户余额、今日消费与配额（内部调用 `balance_query` 工具）。
+
+## 今日消费统计
+
+面板每行右侧的「今日」徽标显示该账户当天消费金额（按账户币种），顶部汇总条分别累加 CNY / USD 今日消费。各平台数据来源与时效如下：
+
+| 供应商 | 数据来源 | 时效 |
+|---|---|---|
+| 智谱 API | `query-customer-account-report` 的 `todaySpendAmount` | 实时 |
+| 小米 MiMo | `GET /v1/platform/billing/daily`（UTC 自然日） | 实时 |
+| 字节火山 API | 费用中心 `ListBill`（按上海日筛选，仅按量计费消费项） | 账单可能有小时级延迟 |
+| 腾讯混元 | 计费 `DescribeCostDetail`（按上海日，折后价 `RealCost`） | 小时级延迟 |
+| 阿里百炼 | BSS `QueryAccountBill`（`Granularity=DAILY`，应付金额 `PretaxAmount`） | 账单延迟约 24 小时，当日可能显示 0 |
+| DeepSeek / MiniMax / Kimi / 各 Coding Plan | 官方未提供按 API Key 查询消费的接口 | 不展示 |
+
+> 消费统计为**附加信息**：若某平台的消费接口调用失败，余额仍会正常显示，鼠标悬停「今日 —」徽标可查看脱敏后的失败原因。
 
 ## 安全与权限建议
 

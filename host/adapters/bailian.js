@@ -1,4 +1,5 @@
-import { BalanceError, resolveBaseUrl, roundMoney } from '../result.js';
+import { BalanceError, resolveBaseUrl, roundMoney, toFiniteNumber } from '../result.js';
+import { applySpend, shanghaiMonth, todayShanghaiDate } from '../spend.js';
 
 export const meta = {
   id: 'bailian',
@@ -8,6 +9,67 @@ export const meta = {
   defaultOrigin: 'https://business.aliyuncs.com',
   hosts: ['business.aliyuncs.com'],
 };
+
+const BILL_PAGE_SIZE = 300;
+const BILL_MAX_PAGES = 5;
+
+/**
+ * Sum today's `PretaxAmount` (应付金额, 元) from Aliyun BSS `QueryAccountBill`.
+ * Aliyun publishes daily bill data with roughly a 24h delay, so today's
+ * granularity window may legitimately come back empty.
+ * @param {{ p: any, host: string, ctx: any }} opts
+ */
+async function fetchTodaySpend({ p, host, ctx }) {
+  const today = todayShanghaiDate();
+  let total = 0;
+  let totalCount = 0;
+
+  for (let page = 1; page <= BILL_MAX_PAGES; page += 1) {
+    const signedUrl = ctx.sign.aliyunRpcUrl({
+      accessKey: p.accessKey,
+      secretKey: p.secretKey,
+      action: 'QueryAccountBill',
+      version: '2017-12-14',
+      host,
+      extraParams: {
+        BillingCycle: shanghaiMonth(),
+        Granularity: 'DAILY',
+        BillingDate: today,
+        PageNum: String(page),
+        PageSize: String(BILL_PAGE_SIZE),
+        IsGroupByProduct: 'false',
+      },
+    });
+
+    const { status, json } = await ctx.fetchJson(signedUrl, {
+      method: 'GET',
+      timeoutMs: ctx.timeoutMs,
+      maxBytes: ctx.maxBytes,
+      signal: ctx.signal,
+    });
+
+    const code = json?.Code;
+    if (status >= 400 || code !== '200' || json?.Success !== true) {
+      throw new BalanceError('upstream_error', code || `HTTP_${status}`, json?.Message || `Code=${code || status}`, status >= 500);
+    }
+
+    const items = json?.Data?.Items?.Item;
+    const list = Array.isArray(items) ? items : items ? [items] : [];
+    for (const item of list) {
+      const amount = toFiniteNumber(item?.PretaxAmount);
+      if (amount !== undefined) total += amount;
+    }
+    totalCount = toFiniteNumber(json?.Data?.TotalCount) ?? list.length;
+
+    if (list.length === 0 || totalCount <= page * BILL_PAGE_SIZE) break;
+  }
+
+  return {
+    amount: total,
+    source: 'QueryAccountBill DAILY (账单延迟约24小时, 今日可能为0)',
+    extra: { todayBillCount: totalCount },
+  };
+}
 
 export async function query(record, ctx) {
   if (record.kind !== 'grant') {
@@ -58,7 +120,7 @@ export async function query(record, ctx) {
   if (data.QuotaLimit !== undefined) detail.quotaLimit = data.QuotaLimit;
   if (data.MybankCreditAmount !== undefined) detail.mybankCreditAmount = data.MybankCreditAmount;
 
-  return {
+  const result = {
     status: 'ok',
     currency: data.Currency === 'USD' ? 'USD' : 'CNY',
     totalBalance,
@@ -66,4 +128,11 @@ export async function query(record, ctx) {
     creditLimit: roundMoney(data.CreditAmount),
     detail,
   };
+
+  try {
+    const spend = await fetchTodaySpend({ p, host: url.hostname, ctx });
+    return applySpend(result, spend);
+  } catch (err) {
+    return applySpend(result, { error: err });
+  }
 }
