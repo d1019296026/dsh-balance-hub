@@ -9,6 +9,7 @@ export const meta = {
   supportedKinds: ['api-key'],
   defaultOrigin: 'https://api.minimaxi.com',
   hosts: ['api.minimaxi.com', 'www.minimaxi.com', 'api.minimax.io'],
+  spendMode: 'balance-delta',
 };
 
 function checkBaseResp(json) {

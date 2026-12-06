@@ -11,6 +11,8 @@ import * as volcengineCoding from './volcengine-coding.js';
 import * as volcengine from './volcengine.js';
 import * as zhipuCoding from './zhipu-coding.js';
 import * as zhipu from './zhipu.js';
+import * as stepfun from './stepfun.js';
+import * as stepfunPlan from './stepfun-plan.js';
 
 export const ADAPTERS = Object.freeze({
   deepseek,
@@ -20,6 +22,8 @@ export const ADAPTERS = Object.freeze({
   'minimax-coding': minimaxCoding,
   kimi,
   'kimi-coding': kimiCoding,
+  stepfun,
+  'stepfun-plan': stepfunPlan,
   bailian,
   hunyuan,
   volcengine,

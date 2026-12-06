@@ -7,6 +7,8 @@ export const PROVIDER_ORDER = Object.freeze([
   'minimax-coding',
   'kimi',
   'kimi-coding',
+  'stepfun',
+  'stepfun-plan',
   'bailian',
   'hunyuan',
   'volcengine',

@@ -12,11 +12,12 @@ export function registerTool(ctx, registry) {
     description:
       'Query the recharge balances, Plan quotas and today\'s spend of the AI accounts configured in the Balance hub panel ' +
       '(DeepSeek, Zhipu API & Coding Plan, MiniMax API & Coding Plan, Kimi API & Coding Plan, ' +
-      'Alibaba Bailian, Tencent Hunyuan, Volcano Engine API & Coding Plan, Xiaomi MiMo, Google Antigravity Plan). ' +
+      'Alibaba Bailian, Tencent Hunyuan, StepFun API & Step Plan, Volcano Engine API & Coding Plan, Xiaomi MiMo, Google Antigravity Plan). ' +
       'Returns one row per entry with its available balance or quota windows, cash and granted split when exposed, ' +
-      'todaySpend (the amount consumed today in the account currency; absent when the provider has no spend API), ' +
+      'todaySpend (today\'s consumption in the account currency; native when available, otherwise estimated after two fresh same-day balance queries), ' +
       'and an error explaining entries that are unconfigured, disabled by toggle, or failed. ' +
       'summary.todaySpendCny / summary.todaySpendUsd aggregate today\'s spend across accounts. ' +
+      'For providers without a spend API, todaySpend is estimated from fresh same-day balance snapshots. ' +
       'Results are cached for 60 seconds unless refresh is true.',
     parameters: {
       type: 'object',

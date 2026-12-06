@@ -4,6 +4,7 @@ import { describeAllCredentials, readProviderCredential } from './credentials.js
 import { fetchJson } from './http.js';
 import { BalanceError, redact, summarize } from './result.js';
 import { aliyunRpcUrl } from './sign/aliyun-rpc.js';
+import { createSpendSnapshotStore } from './spend-snapshots.js';
 import { tc3Sign } from './sign/tc3.js';
 import { volcSign } from './sign/volc.js';
 
@@ -14,6 +15,7 @@ import { volcSign } from './sign/volc.js';
 export function createRegistry({ ctx, config, adapters, preferences }) {
   const cache = new Map();
   const inflight = new Map();
+  const spendSnapshots = createSpendSnapshotStore({ config });
   let revision = 0;
   let scheduleProvider = null;
 
@@ -187,7 +189,7 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
         return disabledRow(id, Date.now());
       }
 
-      const finalResult = {
+      const finalResult = spendSnapshots.observe(id, effectiveRecord, {
         ...outcome,
         provider: id,
         label: adapter.meta.label,
@@ -195,7 +197,9 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
         fetchedAt: Date.now(),
         latencyMs: Date.now() - startedAt,
         source: id === 'antigravity' ? 'agy-cli' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
-      };
+      }, {
+        spendMode: outcome.spendMode ?? adapter.meta.spendMode,
+      });
 
       if (finalResult.status === 'ok' || finalResult.status === 'unconfigured') {
         cache.set(id, { result: finalResult, fetchedAt: finalResult.fetchedAt });
@@ -211,7 +215,7 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
   }
 
   /**
-   * Concurrently query the requested provider subset (or all 8 providers).
+   * Concurrently query the requested provider subset (or all registered providers).
    * @param {{ ids?: string[], signal?: AbortSignal, force?: boolean }} [options]
    */
   async function queryAll({ ids, signal, force = false } = {}) {
@@ -268,6 +272,10 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
     scheduleProvider = typeof fn === 'function' ? fn : null;
   }
 
+  function resetSpendSnapshot(id) {
+    spendSnapshots.reset(id);
+  }
+
   return {
     getStateSnapshot,
     describeCredentials,
@@ -275,5 +283,6 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
     queryAll,
     invalidate,
     setScheduleProvider,
+    resetSpendSnapshot,
   };
 }

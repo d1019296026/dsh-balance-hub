@@ -37,6 +37,9 @@ export function normalizeConfig(raw) {
     ...(typeof cfg.preferencesFilePath === 'string' && cfg.preferencesFilePath.trim()
       ? { preferencesFilePath: cfg.preferencesFilePath.trim() }
       : {}),
+    ...(typeof cfg.spendSnapshotFilePath === 'string' && cfg.spendSnapshotFilePath.trim()
+      ? { spendSnapshotFilePath: cfg.spendSnapshotFilePath.trim() }
+      : {}),
     schedule,
   };
 }

@@ -31,9 +31,10 @@ window.__ModuleLoader__.load({
       summaryNote: '不含 USD 与额度型账户',
       todaySpendCny: '今日消费（CNY）',
       todaySpendUsd: '今日消费（USD）',
-      todaySpendNote: '按供应商账单口径统计，部分平台存在出账延迟',
+      todaySpendNote: '原生账单 + 同日余额快照估算；部分平台存在出账延迟',
       todaySpend: '今日',
-      todaySpendUnavailable: '今日消费：该平台无消费接口',
+      todaySpendUnavailable: '今日消费：该平台无可用消费数据',
+      todaySpendPending: '今日 待采样',
       configuredCount: '已配置 {n}/{total}',
       enabledCount: '已开启查询 {n}/{total}',
       toggleQueryOn: '开启查询',
@@ -77,10 +78,12 @@ window.__ModuleLoader__.load({
       zhipuCodingHint: '查询智谱 Coding Plan 5h/周/月配额；若与 API 共用同一把 Key，直接在此再保存一次即可。',
       kimiHint: '查询 Moonshot API 充值余额（api.moonshot.cn / .ai）。',
       kimiCodingHint: '使用 Kimi Code 专属 Key（api.kimi.com/coding/v1），与 Moonshot API Key 独立。',
+      stepfunHint: '查询阶跃星辰开放平台账户可用余额；今日消费按同日两次余额快照估算。',
+      stepfunPlanHint: '查询阶跃星辰 Step Plan 的 Credit 月池/额度桶用量，可复用同一个开放平台 API Key。',
       codingUsed: '已用',
       codingRemaining: '剩余',
-      notSubscribed: '未订阅 Coding Plan',
-      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山均支持同时展示 API 余额与 Coding Plan 配额；谷歌 Antigravity 直接调用官方 agy CLI (/usage) 查询配额；阿里百炼 Coding Plan 官方未提供额度查询 API。',
+      notSubscribed: '未订阅套餐',
+      codingPlanNote: '说明：智谱、MiniMax、Kimi、字节火山、阶跃星辰均支持同时展示 API 余额与 Plan 配额；谷歌 Antigravity 直接调用官方 agy CLI (/usage) 查询配额；阿里百炼 Coding Plan 官方未提供额度查询 API。',
       antigravityHint: '直接调用本机官方 Google Antigravity CLI（agy -p /usage --output-format json）获取 5h 与周额度，不依赖其他插件。未开启 TUN 代理时可填写代理 URL。',
       agyPathLabel: 'agy 可执行路径（可选）',
       agyPathPlaceholder: '留空自动查找系统 agy（或 %LOCALAPPDATA%\\agy\\bin\\agy.exe）',
@@ -126,9 +129,10 @@ window.__ModuleLoader__.load({
       summaryNote: 'Excludes USD & quota plans',
       todaySpendCny: 'Today (CNY)',
       todaySpendUsd: 'Today (USD)',
-      todaySpendNote: 'Provider billing figures; some platforms settle with a delay',
+      todaySpendNote: 'Native bills + same-day balance estimates; some platforms settle with a delay',
       todaySpend: 'Today',
-      todaySpendUnavailable: 'Today: no spend API for this provider',
+      todaySpendUnavailable: 'Today: no spend data available',
+      todaySpendPending: 'Today pending',
       configuredCount: 'Configured {n}/{total}',
       enabledCount: 'Query on {n}/{total}',
       toggleQueryOn: 'Enable query',
@@ -172,10 +176,12 @@ window.__ModuleLoader__.load({
       zhipuCodingHint: 'Queries Zhipu Coding Plan 5h/weekly/monthly quotas; re-enter your key here if shared with API.',
       kimiHint: 'Queries Moonshot API recharge balance (api.moonshot.cn / .ai).',
       kimiCodingHint: 'Uses your Kimi Code key (api.kimi.com/coding/v1), separate from Moonshot API key.',
+      stepfunHint: 'Queries the StepFun account balance; today spend is estimated from two same-day balance snapshots.',
+      stepfunPlanHint: 'Queries StepFun Step Plan Credit buckets; can reuse the same open-platform API key.',
       codingUsed: 'used',
       codingRemaining: 'left',
-      notSubscribed: 'Not subscribed',
-      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, and Volcano Engine show API balance and Coding Plan quotas side by side; Google Antigravity invokes official agy CLI (/usage) directly; Bailian Coding Plan has no public quota API.',
+      notSubscribed: 'No active plan',
+      codingPlanNote: 'Note: Zhipu, MiniMax, Kimi, Volcano Engine, and StepFun show API balance and Plan quotas side by side; Google Antigravity invokes official agy CLI (/usage) directly; Bailian Coding Plan has no public quota API.',
       antigravityHint: 'Directly invokes the official Google Antigravity CLI (agy -p /usage --output-format json) for 5h & weekly quotas, independent of any other plugin.',
       agyPathLabel: 'agy executable path (optional)',
       agyPathPlaceholder: 'Leave blank to auto-detect agy on PATH / LocalAppData',
@@ -604,6 +610,8 @@ window.__ModuleLoader__.load({
       .bh-row-right {
         display: flex;
         align-items: center;
+        justify-content: flex-end;
+        flex-wrap: wrap;
         gap: 10px;
         flex: 0 0 auto;
       }
@@ -864,7 +872,11 @@ window.__ModuleLoader__.load({
                         ? t('kimiHint')
                         : row.provider === 'kimi-coding'
                           ? t('kimiCodingHint')
-                          : '';
+                          : row.provider === 'stepfun'
+                            ? t('stepfunHint')
+                            : row.provider === 'stepfun-plan'
+                              ? t('stepfunPlanHint')
+                              : '';
 
       const handleSubmit = async (e) => {
         e.preventDefault();
@@ -1461,7 +1473,7 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bh-meta' },
-                  `${t('configuredCount', { n: configuredCount, total: providers.length || 13 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 13 })}`,
+                  `${t('configuredCount', { n: configuredCount, total: providers.length || 15 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 15 })}`,
                 ),
               ),
             state &&
@@ -1564,6 +1576,15 @@ window.__ModuleLoader__.load({
                         title: spendTitle || t('todaySpend'),
                       },
                       `${t('todaySpend')} ${formatSpendCompact(row.currency, row.todaySpend)}`,
+                    );
+                  } else if (String(row.detail?.todaySpendSource || '').includes('快照')) {
+                    spendNode = h(
+                      'span',
+                      {
+                        className: 'bh-spend-badge bh-spend-badge-na',
+                        title: row.detail?.todaySpendNote ? String(row.detail.todaySpendNote) : t('todaySpendPending'),
+                      },
+                      t('todaySpendPending'),
                     );
                   } else if (row.currency === 'CNY' || row.currency === 'USD') {
                     spendNode = h(

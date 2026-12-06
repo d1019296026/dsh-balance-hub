@@ -49,6 +49,7 @@ async function queryBigmodelGlobal(key, ctx) {
   }
   return {
     status: 'ok',
+    spendMode: 'balance-delta',
     currency: d?.currency === 'CNY' ? 'CNY' : 'USD',
     totalBalance: roundMoney(total),
     detail: { raw: safeRawSnippet(json, 1200) },

@@ -12,10 +12,11 @@ export function todayUtcDate() {
 /**
  * Today's date in Asia/Shanghai as `YYYY-MM-DD`.
  * Used by providers whose billing day boundary is China Standard Time.
+ * @param {Date} [date]
  * @returns {string}
  */
-export function todayShanghaiDate() {
-  return new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
+export function todayShanghaiDate(date = new Date()) {
+  return date.toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
 }
 
 /**

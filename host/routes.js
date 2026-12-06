@@ -218,6 +218,7 @@ export function registerRoutes(ctx, registry, adapters, scheduler, preferences) 
           return;
         }
         registry.invalidate(id);
+        registry.resetSpendSnapshot?.(id);
         const result = await registry.queryOne(id, { force: true });
         sendJson(res, 200, { ok: true, result, state: await registry.getStateSnapshot() });
         return;
@@ -226,6 +227,7 @@ export function registerRoutes(ctx, registry, adapters, scheduler, preferences) 
       if (req.method === 'DELETE') {
         await deleteProviderCredential(ctx, id);
         registry.invalidate(id);
+        registry.resetSpendSnapshot?.(id);
         sendJson(res, 200, { ok: true, state: await registry.getStateSnapshot() });
         return;
       }

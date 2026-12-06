@@ -8,6 +8,7 @@ export const meta = {
   supportedKinds: ['api-key'],
   defaultOrigin: 'https://api.deepseek.com',
   hosts: ['api.deepseek.com'],
+  spendMode: 'balance-delta',
 };
 
 export async function query(record, ctx) {

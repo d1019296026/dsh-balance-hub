@@ -8,6 +8,7 @@ export const meta = {
   supportedKinds: ['api-key'],
   defaultOrigin: 'https://api.moonshot.cn',
   hosts: ['api.moonshot.cn', 'api.moonshot.ai'],
+  spendMode: 'balance-delta',
 };
 
 export async function query(record, ctx) {
