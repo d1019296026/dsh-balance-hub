@@ -278,6 +278,22 @@ async function runAdapterTests() {
     );
     assert.equal(calls, 2);
     assert.equal(zp.totalBalance, 12.5);
+    assert.equal(zp.spendMode, 'balance-delta');
+
+    const zpWithNativeSpend = await ADAPTERS.zhipu.query(
+      { kind: 'api-key', key: 'zhipu-key-12345678901234567890' },
+      makeCtx(async () => ({
+        status: 200,
+        json: {
+          code: 200,
+          success: true,
+          data: { balance: 12.5, availableBalance: 12.5, todaySpendAmount: 0 },
+        },
+      })),
+    );
+    assert.equal(zpWithNativeSpend.todaySpend, 0);
+    assert.equal(zpWithNativeSpend.spendMode, undefined);
+    assert.equal(zpWithNativeSpend.detail.todaySpendSource, 'todaySpendAmount (实时)');
 
     await assert.rejects(
       () =>

@@ -63,10 +63,17 @@
           "antigravity"
         ],
         "sortKeys": {
-          "updated_at": 1796538589
+          "updated_at": 1796541632
         }
       },
       "versions": [
+        {
+          "version": "0.4.1",
+          "publishTimestamp": 1796541632,
+          "source": {
+            "type": "npm"
+          }
+        },
         {
           "version": "0.4.0",
           "publishTimestamp": 1796538589,

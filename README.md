@@ -39,6 +39,7 @@ dsh plugin add dsh-balance-hub
 | 腾讯混元 | 计费 `DescribeCostDetail`（按上海日，折后价 `RealCost`） | 小时级延迟 |
 | 阿里百炼 | BSS `QueryAccountBill`（`Granularity=DAILY`，应付金额 `PretaxAmount`） | 账单延迟约 24 小时，当日可能显示 0 |
 | DeepSeek / MiniMax API / Kimi API / 阶跃星辰 API / 智谱国际站 | 官方未提供日消费接口 | 按同日两次新鲜查询的余额差值估算 |
+| 智谱国内 API（`todaySpendAmount` 缺失时） | 原生字段不可用 | 自动降级为同日余额差值估算 |
 | 各 Coding Plan / Step Plan / Antigravity | 额度型账户，无货币消费口径 | 不展示 |
 
 > 消费统计为**附加信息**：若某平台的消费接口调用失败，余额仍会正常显示，鼠标悬停「今日 —」徽标可查看脱敏后的失败原因。

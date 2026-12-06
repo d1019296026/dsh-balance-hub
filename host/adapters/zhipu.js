@@ -65,8 +65,14 @@ async function queryBigmodelGlobal(key, ctx) {
  * @returns {Record<string, any>}
  */
 function applyReportSpend(result, d) {
+  const amount = toFiniteNumber(d?.todaySpendAmount);
+  if (amount === undefined) {
+    // Some accounts/API versions omit todaySpendAmount. Fall back to the
+    // registry's same-day balance estimator instead of showing a dead badge.
+    return { ...result, spendMode: 'balance-delta' };
+  }
   return applySpend(result, {
-    amount: toFiniteNumber(d?.todaySpendAmount),
+    amount,
     source: 'todaySpendAmount (实时)',
   });
 }
