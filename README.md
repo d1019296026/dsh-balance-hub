@@ -41,6 +41,33 @@ dsh plugin add dsh-balance-hub
 
 > 消费统计为**附加信息**：若某平台的消费接口调用失败，余额仍会正常显示，鼠标悬停「今日 —」徽标可查看脱敏后的失败原因。
 
+## 常见问题：某个账户显示「网络错误: TLS_CERT_UNTRUSTED」
+
+这**不是**供应商故障，而是本机有软件在做 HTTPS 中间人扫描（最常见是**卡巴斯基 / ESET 等杀毒软件的「加密连接扫描」**，也可能是 Clash 等代理的 MITM 功能）。
+
+现象特征：
+- 面板个别账户报「网络错误: TLS_CERT_UNTRUSTED」，其他账户正常；
+- 浏览器和 `curl` 访问同一接口正常，只有 DSH 里失败；
+- 原因是杀毒软件把自己的根证书装进了 **Windows 证书库**（所以浏览器信任），而 Node.js 只信任自带的 Mozilla 根证书列表，不认识它，于是报 `SELF_SIGNED_CERT_IN_CHAIN`。
+
+两种解决办法（任选其一）：
+
+**方法一（推荐，不动安全设置）**：把该根证书加进 Node 的信任链
+1. 从 Windows 证书库导出该根证书为 PEM。也可直接运行下面的 PowerShell，把所有非公共 CA 中的杀毒软件根证书导出：
+   ```powershell
+   $cert = Get-ChildItem Cert:\CurrentUser\Root | Where-Object { $_.Subject -like '*Kaspersky*' -or $_.Subject -like '*ESET*' } | Select-Object -First 1
+   [IO.File]::WriteAllText("$env:USERPROFILE\.dsh\av-root.pem", "-----BEGIN CERTIFICATE-----`n" + [Convert]::ToBase64String($cert.RawData,'InsertLineBreaks') + "`n-----END CERTIFICATE-----`n", [Text.Encoding]::ASCII)
+   ```
+2. 设置环境变量并重启 DSH：
+   ```powershell
+   setx NODE_EXTRA_CA_CERTS "%USERPROFILE%\.dsh\av-root.pem"
+   ```
+   `NODE_EXTRA_CA_CERTS` 是**追加**信任，不会关闭证书校验，安全。
+
+**方法二**：在杀毒软件里对该域名关闭「加密连接扫描」/ 加入排除项，或在代理中把该域名设为 DIRECT、关闭 MITM（TLS 解密）。
+
+> 请不要用 `NODE_TLS_REJECT_UNAUTHORIZED=0` 之类的方式绕过证书校验——那会让所有请求失去防中间人保护。
+
 ## 安全与权限建议
 
 - 定时查询默认为关闭；开启后将按设定间隔自动刷新，插件停用或关闭开关后立即停止。

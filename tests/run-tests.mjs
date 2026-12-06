@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 import { ADAPTERS } from '../host/adapters/index.js';
 import { parseAgyUsageOutput } from '../host/adapters/antigravity.js';
+import { fetchJson } from '../host/http.js';
 import { PROVIDER_ORDER } from '../host/providers.js';
 import { createPreferences } from '../host/preferences.js';
 import { createRegistry } from '../host/registry.js';
@@ -926,7 +927,7 @@ async function runSchedulerAndRouteTests() {
   }
 }
 
-function runSecurityTests() {
+async function runSecurityTests() {
   // Base URL allowlist enforcement
   assert.throws(
     () => resolveBaseUrl('https://evil.example.com', 'https://api.deepseek.com', ['api.deepseek.com']),
@@ -941,9 +942,43 @@ function runSecurityTests() {
     (e) => e.code === 'INVALID_BASE_URL',
   );
 
+  // TLS trust failures get an actionable code and hint instead of a bare network error
+  {
+    const originalFetch = globalThis.fetch;
+    const tlsError = Object.assign(new TypeError('fetch failed'), {
+      cause: { code: 'SELF_SIGNED_CERT_IN_CHAIN' },
+    });
+    globalThis.fetch = async () => {
+      throw tlsError;
+    };
+    try {
+      await assert.rejects(
+        () => fetchJson('https://api.moonshot.cn/v1/users/me/balance'),
+        (e) => {
+          assert.equal(e.status, 'network_error');
+          assert.equal(e.code, 'TLS_CERT_UNTRUSTED');
+          assert.equal(e.retryable, false);
+          assert.ok(e.message.includes('api.moonshot.cn'));
+          assert.ok(e.message.includes('NODE_EXTRA_CA_CERTS'));
+          return true;
+        },
+      );
+
+      // A plain connection failure keeps the generic network error
+      globalThis.fetch = async () => {
+        throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNREFUSED' } });
+      };
+      await assert.rejects(
+        () => fetchJson('https://api.moonshot.cn/v1/users/me/balance'),
+        (e) => e.status === 'network_error' && e.code === 'NETWORK_ERROR' && e.retryable === true,
+      );
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  }
+
   // Secret redaction
-  const fakeSecrets = [
-    'sk-TEST-SECRET-KEY-123456789012',
+  const fakeSecrets = [    'sk-TEST-SECRET-KEY-123456789012',
     'AKIDTESTSECRETID1234567890',
     'AKLTTESTACCESSKEY1234567890',
     'LTAITESTACCESSKEY1234567890',
@@ -990,5 +1025,5 @@ function runSecurityTests() {
 await runSignTests();
 await runAdapterTests();
 await runSchedulerAndRouteTests();
-runSecurityTests();
+await runSecurityTests();
 console.log('ALL_UNIT_AND_SECURITY_TESTS_PASSED');

@@ -1,5 +1,59 @@
 import { BalanceError, redact } from './result.js';
 
+/** OpenSSL verification failures that mean "a root CA is not trusted here". */
+const TLS_TRUST_ERROR_CODES = Object.freeze([
+  'SELF_SIGNED_CERT_IN_CHAIN',
+  'DEPTH_ZERO_SELF_SIGNED_CERT',
+  'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+  'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+  'CERT_HAS_EXPIRED',
+  'CERT_NOT_YET_VALID',
+  'ERR_TLS_CERT_ALTNAME_INVALID',
+]);
+
+/**
+ * Detect a TLS trust failure and name the OpenSSL code behind it.
+ * Node's fetch reports these through `err.cause.code`, not `err.code`.
+ * @param {any} err
+ * @returns {string | undefined}
+ */
+function tlsTrustErrorCode(err) {
+  const candidates = [
+    err?.cause?.code,
+    err?.code,
+    err?.cause?.cause?.code,
+    err?.cause?.message,
+    err?.message,
+  ];
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    for (const code of TLS_TRUST_ERROR_CODES) {
+      if (candidate.includes(code)) return code;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Explain a TLS trust failure with the fix that actually works for these hosts.
+ * @param {string} code
+ * @param {string} rawUrl
+ * @returns {string}
+ */
+function tlsTrustHint(code, rawUrl) {
+  let host = String(rawUrl);
+  try {
+    host = new URL(rawUrl).host;
+  } catch {
+    // Keep the raw string when it is not a parseable URL.
+  }
+  return (
+    `${host} 的 TLS 证书链不被 Node 信任（${code}）：通常是杀毒软件或代理的 HTTPS 扫描（中间人拦截）造成的。` +
+    '解决方法：把该根证书导出为 PEM 文件，设置环境变量 NODE_EXTRA_CA_CERTS 指向它后重启 DSH；' +
+    '或在安全软件中对该域名关闭「加密连接扫描」/加入排除项。'
+  );
+}
+
 /**
  * Read a Fetch response body up to maxBytes, aborting if the payload exceeds the cap.
  * @param {Response} res
@@ -96,6 +150,10 @@ export async function fetchJson(url, options = {}) {
     }
     if (err?.name === 'TimeoutError' || err?.name === 'AbortError' || timeoutSignal.aborted) {
       throw new BalanceError('timeout', 'TIMEOUT', `Request timed out after ${timeoutMs}ms`, true);
+    }
+    const tlsCode = tlsTrustErrorCode(err);
+    if (tlsCode !== undefined) {
+      throw new BalanceError('network_error', 'TLS_CERT_UNTRUSTED', tlsTrustHint(tlsCode, url), false);
     }
     throw new BalanceError('network_error', 'NETWORK_ERROR', redact(err?.message || 'Network request failed'), true);
   }
