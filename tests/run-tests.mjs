@@ -756,6 +756,7 @@ async function runSchedulerAndRouteTests() {
       lowBalanceThreshold: 10,
       disabledProviders: {},
       antigravityCliBin: fakeAgyBin,
+      opendesignCliBin: '',
       scheduleFilePath,
       preferencesFilePath,
       spendSnapshotFilePath: join(tempDir, 'spend-snapshots.json'),

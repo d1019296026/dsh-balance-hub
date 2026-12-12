@@ -74,9 +74,17 @@ function isDateString(value) {
   return typeof value === 'string' && Number.isFinite(Date.parse(value));
 }
 
-/** Official credit grammar: a non-negative integer string. */
-function isCreditCount(value) {
-  return typeof value === 'string' && CREDIT_COUNT_RE.test(value);
+/**
+ * Normalize a credit count to BigInt.
+ * The official parser requires decimal strings, but the shipped CLI (0.1.13)
+ * sends JSON numbers. Both are accepted; garbage is rejected, never coerced to 0.
+ * @param {unknown} value
+ * @returns {bigint | undefined}
+ */
+function toCreditBigInt(value) {
+  if (typeof value === 'string' && CREDIT_COUNT_RE.test(value)) return BigInt(value);
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return BigInt(value);
+  return undefined;
 }
 
 /** True when a nullable timestamp field is either null or a parseable date string. */
@@ -97,13 +105,14 @@ function invalidWindowReason(window) {
     return 'durationSeconds 非法';
   }
   if (!RESET_MODES.includes(window.resetMode)) return 'resetMode 非法';
-  if (!isCreditCount(window.usedCredits)) return 'usedCredits 非法';
-  if (!isCreditCount(window.remainingCredits)) return 'remainingCredits 非法';
-  if (!isCreditCount(window.limitCredits)) return 'limitCredits 非法';
-  if (BigInt(window.limitCredits) <= 0n) return 'limitCredits 必须大于 0';
-  if (BigInt(window.remainingCredits) > BigInt(window.limitCredits)) {
-    return 'remainingCredits 大于 limitCredits';
-  }
+  const usedCredits = toCreditBigInt(window.usedCredits);
+  const remainingCredits = toCreditBigInt(window.remainingCredits);
+  const limitCredits = toCreditBigInt(window.limitCredits);
+  if (usedCredits === undefined) return 'usedCredits 非法';
+  if (remainingCredits === undefined) return 'remainingCredits 非法';
+  if (limitCredits === undefined) return 'limitCredits 非法';
+  if (limitCredits <= 0n) return 'limitCredits 必须大于 0';
+  if (remainingCredits > limitCredits) return 'remainingCredits 大于 limitCredits';
   if (!isNullableDate(window.windowStart)) return 'windowStart 非法';
   if (!isNullableDate(window.resetsAt)) return 'resetsAt 非法';
   return undefined;

@@ -81,6 +81,8 @@ function runWalletTests() {
     assert.equal(result.detail.subscriptionCredits, '1000');
     assert.equal(result.detail.rechargeCredits, '234');
     assert.equal(result.detail.creditsPerUsd, 100);
+    assert.equal(result.spendMode, 'balance-delta');
+    assert.equal(result.todaySpend, undefined);
 
     // Exact official argv + budget, and the signal is forwarded.
     assert.deepEqual(ctx.calls[0].args, ['billing', 'summary', '--format', 'json']);
@@ -98,7 +100,7 @@ function runWalletTests() {
     assert.equal(noisy.detail.membershipTier, undefined);
     assert.equal(noisy.detail.subscriptionStatus, undefined);
     assert.equal(noisy.detail.totalAvailableCredits, undefined);
-    assert.equal(noisy.detail.subscriptionCredits, undefined);
+    assert.equal(noisy.detail.subscriptionCredits, 12);
     assert.equal(noisy.detail.rechargeCredits, undefined);
     assert.equal(noisy.detail.creditsPerUsd, undefined);
 
@@ -109,6 +111,34 @@ function runWalletTests() {
     })));
     assert.equal(flat.totalBalance, 5);
     assert.equal(flat.detail.totalAvailableCredits, '500');
+
+    // The shipped CLI sends numeric credit buckets; both shapes are accepted.
+    const numeric = await opendesign.query(record, makeCtx(JSON.stringify({
+      balanceUsd: '20.1000',
+      creditsPerUsd: 10000,
+      balances: { totalAvailableCredits: 201000, subscriptionCredits: 200000, rechargeCredits: 1000 },
+    })));
+    assert.equal(numeric.totalBalance, 20.1);
+    assert.equal(numeric.detail.totalAvailableCredits, 201000);
+    assert.equal(numeric.detail.subscriptionCredits, 200000);
+    assert.equal(numeric.detail.rechargeCredits, 1000);
+
+    // Native today consumption wins over balance-delta estimation.
+    const native = await opendesign.query(record, makeCtx(JSON.stringify({
+      balanceUsd: '20.1000',
+      todayConsumedUsd: '1.2500',
+    })));
+    assert.equal(native.todaySpend, 1.25);
+    assert.equal(native.spendMode, 'native');
+    assert.equal(native.detail.todaySpendSource, 'todayConsumedUsd (官方实时)');
+
+    // Absent or malformed today consumption falls back to same-day estimation.
+    const fallback = await opendesign.query(record, makeCtx(JSON.stringify({
+      balanceUsd: '20.1000',
+      todayConsumedUsd: 'abc',
+    })));
+    assert.equal(fallback.todaySpend, undefined);
+    assert.equal(fallback.spendMode, 'balance-delta');
 
     // ---- 2. Missing / malformed balanceUsd -> parse_error, never 0.
     for (const bad of [
@@ -310,6 +340,58 @@ function runPlanTests() {
     assert.equal(oddResult.windows[0].usedPercent, 0);
     assert.equal(oddResult.windows[0].resetAt, undefined);
     assert.equal(oddResult.detail.tier, undefined);
+
+    // The shipped CLI (0.1.13) sends numeric credit counts; accept them.
+    const numericWindows = makeCtx(JSON.stringify(makePreflight({
+      codingPlan: {
+        workspaceId: 'ws-1',
+        generatedAt,
+        eligible: true,
+        tier: 'plus',
+        windows: [{
+          policyId: 'model_limit_policy_x',
+          durationSeconds: 604_800,
+          resetMode: 'anchored_recurring',
+          usedCredits: 63715,
+          remainingCredits: 136285,
+          limitCredits: 200000,
+          windowStart: '2026-12-12T03:55:57Z',
+          resetsAt: '2026-12-19T03:55:57Z',
+        }],
+      },
+    })));
+    const numericResult = await opendesignPlan.query(record, numericWindows);
+    assert.equal(numericResult.windows.length, 1);
+    assert.equal(numericResult.windows[0].label, '7d');
+    assert.equal(numericResult.windows[0].used, 63715);
+    assert.equal(numericResult.windows[0].total, 200000);
+    assert.equal(numericResult.windows[0].usedPercent, 31.86);
+
+    // Numeric garbage is still rejected instead of being coerced to 0.
+    for (const bad of [-1, 1.5, Number.NaN]) {
+      await expectBalanceError(
+        () => opendesignPlan.query(record, makeCtx(JSON.stringify(makePreflight({
+          codingPlan: {
+            workspaceId: 'ws-1',
+            generatedAt,
+            eligible: true,
+            tier: 'plus',
+            windows: [{
+              policyId: 'p',
+              durationSeconds: 18_000,
+              resetMode: 'activity_triggered',
+              usedCredits: 0,
+              remainingCredits: 10,
+              limitCredits: bad,
+              windowStart: null,
+              resetsAt: null,
+            }],
+          },
+        })))),
+        'parse_error',
+        'OPENDESIGN_PREFLIGHT_INVALID',
+      );
+    }
 
     // ---- 8. workspaceId mismatch -> parse_error.
     await expectBalanceError(

@@ -1,4 +1,5 @@
 import { BalanceError, redact, roundMoney } from '../result.js';
+import { applySpend } from '../spend.js';
 import {
   classifyVelaFailure,
   hasOfficialVelaCli,
@@ -55,9 +56,17 @@ function nonEmptyString(value) {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined;
 }
 
-/** Accept only non-negative integer credit strings; never coerce garbage to 0. */
+/**
+ * Accept a credit count as a non-negative integer string or a safe integer.
+ * The official parser documents decimal strings, but the shipped CLI (0.1.13)
+ * sends JSON numbers for `balances.*`. Garbage is still rejected, never coerced to 0.
+ * @param {unknown} value
+ * @returns {string | number | undefined}
+ */
 function creditCount(value) {
-  return typeof value === 'string' && CREDIT_COUNT_RE.test(value) ? value : undefined;
+  if (typeof value === 'string' && CREDIT_COUNT_RE.test(value)) return value;
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) return value;
+  return undefined;
 }
 
 /**
@@ -153,10 +162,23 @@ export async function query(record, ctx) {
     detail.creditsPerUsd = creditsPerUsd;
   }
 
-  return {
+  const result = {
     status: 'ok',
     currency: 'USD',
     totalBalance,
     detail,
   };
+
+  // `vela billing summary` reports the account's own today consumption.
+  // Prefer it over balance-delta estimation; fall back to estimation only when absent.
+  const todayConsumed = typeof raw.todayConsumedUsd === 'string' && USD_BALANCE_RE.test(raw.todayConsumedUsd)
+    ? roundMoney(Number(raw.todayConsumedUsd))
+    : undefined;
+  if (todayConsumed === undefined) {
+    return { ...result, spendMode: 'balance-delta' };
+  }
+  return applySpend({ ...result, spendMode: 'native' }, {
+    amount: todayConsumed,
+    source: 'todayConsumedUsd (官方实时)',
+  });
 }

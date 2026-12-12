@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
@@ -24,6 +24,43 @@ function officialBinaryCandidates() {
     candidates.push('/Applications/Open Design.app/Contents/Resources/open-design/bin/vela');
   } else {
     candidates.push(join(home, '.local', 'share', 'open-design', 'bin', 'vela'));
+  }
+  return candidates;
+}
+
+/**
+ * Install locations reported by the Windows uninstall registry.
+ * Open Design can be installed outside the default per-user directory
+ * (observed: D:\Open Design), which the fixed candidates above miss.
+ * Every candidate is still gated by an existsSync check on the official
+ * resources/open-design/bin/vela.exe sub-path.
+ */
+function registryInstallCandidates() {
+  if (process.platform !== 'win32') return [];
+  const roots = [
+    'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+    'HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Uninstall',
+  ];
+  const candidates = [];
+  for (const key of roots) {
+    let text = '';
+    try {
+      text = execFileSync('reg', ['query', key, '/s', '/v', 'InstallLocation'], {
+        encoding: 'utf8',
+        windowsHide: true,
+        timeout: 5_000,
+        maxBuffer: 4 * 1024 * 1024,
+      });
+    } catch {
+      continue; // Key absent or unreadable; other sources still apply.
+    }
+    for (const line of text.split(/\r?\n/)) {
+      const match = /^\s+InstallLocation\s+REG_SZ\s+(.+?)\s*$/.exec(line);
+      if (!match) continue;
+      const location = match[1].replace(/^"+|"+$/g, '').trim();
+      if (location) candidates.push(join(location, 'resources', 'open-design', 'bin', 'vela.exe'));
+    }
   }
   return candidates;
 }
@@ -63,7 +100,7 @@ export function resolveVelaBinary(customPath, config) {
     ? process.env.OPENDESIGN_VELA_PATH.trim()
     : '';
   if (fromEnv && existsSync(fromEnv)) return resolve(fromEnv);
-  for (const candidate of [...officialBinaryCandidates(), ...pathCandidates()]) {
+  for (const candidate of [...officialBinaryCandidates(), ...registryInstallCandidates(), ...pathCandidates()]) {
     try {
       if (existsSync(candidate)) return candidate;
     } catch {
