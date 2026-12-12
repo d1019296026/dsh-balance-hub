@@ -9,6 +9,8 @@ export const PROVIDER_ORDER = Object.freeze([
   'kimi-coding',
   'stepfun',
   'stepfun-plan',
+  'opendesign',
+  'opendesign-plan',
   'bailian',
   'hunyuan',
   'volcengine',

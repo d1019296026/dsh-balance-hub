@@ -13,6 +13,8 @@ import * as zhipuCoding from './zhipu-coding.js';
 import * as zhipu from './zhipu.js';
 import * as stepfun from './stepfun.js';
 import * as stepfunPlan from './stepfun-plan.js';
+import * as opendesign from './opendesign.js';
+import * as opendesignPlan from './opendesign-plan.js';
 
 export const ADAPTERS = Object.freeze({
   deepseek,
@@ -24,6 +26,8 @@ export const ADAPTERS = Object.freeze({
   'kimi-coding': kimiCoding,
   stepfun,
   'stepfun-plan': stepfunPlan,
+  opendesign,
+  'opendesign-plan': opendesignPlan,
   bailian,
   hunyuan,
   volcengine,

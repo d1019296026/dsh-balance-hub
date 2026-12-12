@@ -80,6 +80,13 @@ window.__ModuleLoader__.load({
       kimiCodingHint: '使用 Kimi Code 专属 Key（api.kimi.com/coding/v1），与 Moonshot API Key 独立。',
       stepfunHint: '查询阶跃星辰开放平台账户可用余额；今日消费按同日两次余额快照估算。',
       stepfunPlanHint: '查询阶跃星辰 Step Plan 的 Credit 月池/额度桶用量，可复用同一个开放平台 API Key。',
+      opendesignHint: '通过 OpenDesign 桌面端自带的官方 vela CLI 读取钱包余额（复用桌面端登录态，不保存任何密钥）；需先安装并登录 OpenDesign。',
+      opendesignPlanHint: '通过官方 vela CLI 读取 Coding Plan 的 5 小时 / 7 天额度窗口；必须填写工作空间 ID。',
+      velaPathLabel: 'vela 可执行路径（可选）',
+      velaPathPlaceholder: '留空自动查找 OpenDesign 桌面端自带的 vela',
+      workspaceIdLabel: '工作空间 ID',
+      workspaceIdPlaceholder: '可通过 vela team-projects list 查看',
+      modelIdLabel: '模型 ID（可选）',
       codingUsed: '已用',
       codingRemaining: '剩余',
       notSubscribed: '未订阅套餐',
@@ -178,6 +185,13 @@ window.__ModuleLoader__.load({
       kimiCodingHint: 'Uses your Kimi Code key (api.kimi.com/coding/v1), separate from Moonshot API key.',
       stepfunHint: 'Queries the StepFun account balance; today spend is estimated from two same-day balance snapshots.',
       stepfunPlanHint: 'Queries StepFun Step Plan Credit buckets; can reuse the same open-platform API key.',
+      opendesignHint: 'Reads the wallet through the official vela CLI bundled with the OpenDesign desktop app (reuses its login session, stores no secrets). Install and sign in to OpenDesign first.',
+      opendesignPlanHint: 'Reads Coding Plan 5-hour / 7-day windows through the official vela CLI; a workspace ID is required.',
+      velaPathLabel: 'vela executable path (optional)',
+      velaPathPlaceholder: 'Leave blank to auto-detect the vela bundled with OpenDesign',
+      workspaceIdLabel: 'Workspace ID',
+      workspaceIdPlaceholder: 'List it with vela team-projects list',
+      modelIdLabel: 'Model ID (optional)',
       codingUsed: 'used',
       codingRemaining: 'left',
       notSubscribed: 'No active plan',
@@ -827,6 +841,8 @@ window.__ModuleLoader__.load({
 
     function ProviderDrawer({ row, cfg, isEnabled, t, onSave, onClear, onRefreshOne, busy }) {
       const isAntigravity = row.provider === 'antigravity';
+      const isOpenDesign = row.provider === 'opendesign' || row.provider === 'opendesign-plan';
+      const isOpenDesignPlan = row.provider === 'opendesign-plan';
       const supportsBoth = Array.isArray(cfg?.supportedKinds) && cfg.supportedKinds.length > 1;
       const [mode, setMode] = useState(() => resolveSupportedMode(cfg));
       const [apiKey, setApiKey] = useState('');
@@ -834,6 +850,9 @@ window.__ModuleLoader__.load({
       const [secretKey, setSecretKey] = useState('');
       const [agyPath, setAgyPath] = useState(cfg?.autoDetected ? '' : (cfg?.agyPath || ''));
       const [proxyUrl, setProxyUrl] = useState(cfg?.proxyUrl || '');
+      const [velaPath, setVelaPath] = useState(cfg?.autoDetected ? '' : (cfg?.velaPath || ''));
+      const [workspaceId, setWorkspaceId] = useState(cfg?.workspaceId || '');
+      const [modelId, setModelId] = useState(cfg?.modelId || '');
       const isVolc = row.provider === 'volcengine' || row.provider === 'volcengine-coding';
       const [region, setRegion] = useState(cfg?.region || (isVolc ? 'cn-beijing' : ''));
       const [baseUrl, setBaseUrl] = useState(cfg?.baseUrl || '');
@@ -846,13 +865,18 @@ window.__ModuleLoader__.load({
         setBaseUrl(cfg?.baseUrl || '');
         setAgyPath(cfg?.autoDetected ? '' : (cfg?.agyPath || ''));
         setProxyUrl(cfg?.proxyUrl || '');
+        setVelaPath(cfg?.autoDetected ? '' : (cfg?.velaPath || ''));
+        setWorkspaceId(cfg?.workspaceId || '');
+        setModelId(cfg?.modelId || '');
       }, [cfg, row.provider, isVolc]);
 
       const presets = BASE_URL_PRESETS[row.provider];
       const hintText =
         isAntigravity
           ? t('antigravityHint')
-          : row.provider === 'hunyuan'
+          : isOpenDesign
+            ? (isOpenDesignPlan ? t('opendesignPlanHint') : t('opendesignHint'))
+            : row.provider === 'hunyuan'
           ? t('cloudHintHunyuan')
           : row.provider === 'volcengine'
             ? t('cloudHintVolc')
@@ -887,6 +911,13 @@ window.__ModuleLoader__.load({
               agyPath: agyPath.trim() || undefined,
               proxyUrl: proxyUrl.trim() || undefined,
             }
+          : isOpenDesign
+            ? {
+                kind: 'grant',
+                velaPath: velaPath.trim() || undefined,
+                workspaceId: workspaceId.trim() || undefined,
+                modelId: modelId.trim() || undefined,
+              }
           : mode === 'grant'
             ? {
                 kind: 'grant',
@@ -921,6 +952,9 @@ window.__ModuleLoader__.load({
           setBaseUrl('');
           setAgyPath('');
           setProxyUrl('');
+          setVelaPath('');
+          setWorkspaceId('');
+          setModelId('');
           setFeedback({ ok: true, text: t('clearedSuccess') });
         } catch (err) {
           setFeedback({ ok: false, text: err.message });
@@ -1029,6 +1063,46 @@ window.__ModuleLoader__.load({
                   }),
                 ),
               )
+            : isOpenDesign
+              ? h(
+                  React.Fragment,
+                  null,
+                  h(
+                    'div',
+                    { className: 'bh-field' },
+                    h('label', { className: 'bh-label' }, t('velaPathLabel')),
+                    h('input', {
+                      className: 'bh-input',
+                      type: 'text',
+                      value: velaPath,
+                      placeholder: t('velaPathPlaceholder'),
+                      onChange: (e) => setVelaPath(e.target.value),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'bh-field' },
+                    h('label', { className: 'bh-label' }, t('workspaceIdLabel')),
+                    h('input', {
+                      className: 'bh-input',
+                      type: 'text',
+                      value: workspaceId,
+                      placeholder: t('workspaceIdPlaceholder'),
+                      onChange: (e) => setWorkspaceId(e.target.value),
+                    }),
+                  ),
+                  h(
+                    'div',
+                    { className: 'bh-field' },
+                    h('label', { className: 'bh-label' }, t('modelIdLabel')),
+                    h('input', {
+                      className: 'bh-input',
+                      type: 'text',
+                      value: modelId,
+                      onChange: (e) => setModelId(e.target.value),
+                    }),
+                  ),
+                )
             : mode === 'api-key'
             ? h(
                 'div',
@@ -1473,7 +1547,7 @@ window.__ModuleLoader__.load({
                 h(
                   'span',
                   { className: 'bh-meta' },
-                  `${t('configuredCount', { n: configuredCount, total: providers.length || 15 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 15 })}`,
+                  `${t('configuredCount', { n: configuredCount, total: providers.length || 17 })} · ${t('enabledCount', { n: enabledCount, total: providers.length || 17 })}`,
                 ),
               ),
             state &&

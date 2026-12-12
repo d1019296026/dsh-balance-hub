@@ -1035,8 +1035,8 @@ async function runSecurityTests() {
   const clientCode = readFileSync(join(ROOT, 'client.js'), 'utf8');
   assert.ok(!clientCode.includes('@deepseek-ai/dsh-client-ui-'), 'Client must not import host UI packages');
   assert.ok(clientCode.includes(`id: '${pkg.name}'`), 'Client module loader id must match package.json name');
-  assert.equal(Object.keys(ADAPTERS).length, 15);
-  assert.equal(PROVIDER_ORDER.length, 15);
+  assert.equal(Object.keys(ADAPTERS).length, 17);
+  assert.equal(PROVIDER_ORDER.length, 17);
 }
 
 await runSignTests();

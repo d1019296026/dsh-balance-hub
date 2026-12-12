@@ -1,12 +1,13 @@
 # dsh-balance-hub (余额总览)
 
-在 DeepSeek Harness（DSH）侧栏「余额」面板与 Agent 工具 `balance_query` 中，集中查询 10 家 AI 供应商的账户充值余额、**今日消费**与 Plan 套餐配额（共 15 个条目），并支持可自定义分钟间隔的定时刷新：
+在 DeepSeek Harness（DSH）侧栏「余额」面板与 Agent 工具 `balance_query` 中，集中查询 11 家 AI 供应商的账户充值余额、**今日消费**与 Plan 套餐配额（共 17 个条目），并支持可自定义分钟间隔的定时刷新：
 
 - **DeepSeek**（API Key）
 - **智谱 API** & **智谱 Coding Plan**（可分别配置同时显示）
 - **MiniMax API**（`sk-api-*`）& **MiniMax Coding Plan**（`sk-cp-*`，可分别配置同时显示）
 - **Kimi API** & **Kimi Coding Plan**（可分别配置同时显示）
 - **阶跃星辰 API** & **阶跃星辰 Step Plan**（可分别配置同时显示；Step Plan 展示 Credit 月池/额度桶）
+- **OpenDesign 钱包** & **OpenDesign Coding Plan**（通过桌面端自带的官方 `vela` CLI 读取，复用桌面端登录态，不保存任何密钥；Plan 行需填写工作空间 ID）
 - **阿里百炼**（阿里云费用中心 OpenAPI `QueryAccountBalance`，使用 RAM AK / SK；百炼 Coding Plan 官方无额度查询 API）
 - **腾讯混元**（腾讯云计费 OpenAPI `DescribeAccountBalance`，使用 SecretId / SecretKey）
 - **字节火山 API**（费用中心 `QueryBalanceAcct`，AK / SK）& **字节火山 Coding Plan**（方舟 `GetCodingPlanUsage`，AK / SK）
@@ -38,13 +39,13 @@ dsh plugin add dsh-balance-hub
 | 字节火山 API | 费用中心 `ListBill`（按上海日筛选，仅按量计费消费项） | 账单可能有小时级延迟 |
 | 腾讯混元 | 计费 `DescribeCostDetail`（按上海日，折后价 `RealCost`） | 小时级延迟 |
 | 阿里百炼 | BSS `QueryAccountBill`（`Granularity=DAILY`，应付金额 `PretaxAmount`） | 账单延迟约 24 小时，当日可能显示 0 |
-| DeepSeek / MiniMax API / Kimi API / 阶跃星辰 API / 智谱国际站 | 官方未提供日消费接口 | 按同日两次新鲜查询的余额差值估算 |
+| DeepSeek / MiniMax API / Kimi API / 阶跃星辰 API / 智谱国际站 / OpenDesign 钱包 | 官方未提供日消费接口 | 按同日两次新鲜查询的余额差值估算 |
 | 智谱国内 API（`todaySpendAmount` 缺失时） | 原生字段不可用 | 自动降级为同日余额差值估算 |
 | 各 Coding Plan / Step Plan / Antigravity | 额度型账户，无货币消费口径 | 不展示 |
 
 > 消费统计为**附加信息**：若某平台的消费接口调用失败，余额仍会正常显示，鼠标悬停「今日 —」徽标可查看脱敏后的失败原因。
 >
-> **同日差值估算规则**：DeepSeek、MiniMax API、Kimi API、阶跃星辰 API 与智谱国际站没有日消费接口，插件会在每个上海自然日保存第一条新鲜余额作为基线；同日再次刷新后显示 `上次余额 - 当前余额`，并累计当天后续差值。缓存命中不算新样本；跨天、切换 Key/账号或币种会重新建立基线。若余额增加（充值/退款），不显示负数，而是重置基线并提示「待采样」。快照保存在 `~/.dsh/balance-hub-spend-snapshots.json`，只保存凭据指纹，不保存原始 Key。
+> **同日差值估算规则**：DeepSeek、MiniMax API、Kimi API、阶跃星辰 API、智谱国际站与 OpenDesign 钱包没有日消费接口，插件会在每个上海自然日保存第一条新鲜余额作为基线；同日再次刷新后显示 `上次余额 - 当前余额`，并累计当天后续差值。缓存命中不算新样本；跨天、切换 Key/账号或币种会重新建立基线。若余额增加（充值/退款），不显示负数，而是重置基线并提示「待采样」。快照保存在 `~/.dsh/balance-hub-spend-snapshots.json`，只保存凭据指纹，不保存原始 Key。
 
 ## 常见问题：某个账户显示「网络错误: TLS_CERT_UNTRUSTED」
 

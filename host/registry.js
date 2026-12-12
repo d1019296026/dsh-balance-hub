@@ -1,4 +1,5 @@
 import { hasOfficialAgyCli } from './adapters/antigravity.js';
+import { hasOfficialVelaCli } from './adapters/opendesign-cli.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { describeAllCredentials, readProviderCredential } from './credentials.js';
 import { fetchJson } from './http.js';
@@ -56,6 +57,15 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
       if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') return true;
       return hasOfficialAgyCli(undefined, config);
     }
+    if (id === 'opendesign') {
+      if (record?.kind === 'grant' && record.payload && typeof record.payload === 'object') return true;
+      return hasOfficialVelaCli(undefined, config);
+    }
+    if (id === 'opendesign-plan') {
+      // The plan row needs an explicit workspace id; the official CLI cannot enumerate it.
+      const payload = record?.kind === 'grant' && record.payload && typeof record.payload === 'object' ? record.payload : undefined;
+      return Boolean(payload && typeof payload.workspaceId === 'string' && payload.workspaceId.trim());
+    }
     if (!record) return false;
     if (record.kind === 'api-key') return Boolean(typeof record.key === 'string' && record.key.trim());
     if (record.kind === 'grant') {
@@ -101,7 +111,7 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
         enabled: true,
         status: 'unconfigured',
         fetchedAt: 0,
-        source: id === 'antigravity' ? 'agy-cli' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-cli' : id === 'opendesign' || id === 'opendesign-plan' ? 'vela-cli' : cfg.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       };
     });
 
@@ -159,7 +169,8 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
         return unconfigured;
       }
 
-      const effectiveRecord = record ?? { kind: 'grant', payload: { source: 'agy-cli' } };
+      const isVelaRow = id === 'opendesign' || id === 'opendesign-plan';
+      const effectiveRecord = record ?? { kind: 'grant', payload: { source: isVelaRow ? 'vela-cli' : 'agy-cli' } };
       let outcome;
       try {
         outcome = await adapter.query(effectiveRecord, {
@@ -196,7 +207,7 @@ export function createRegistry({ ctx, config, adapters, preferences }) {
         enabled: true,
         fetchedAt: Date.now(),
         latencyMs: Date.now() - startedAt,
-        source: id === 'antigravity' ? 'agy-cli' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
+        source: id === 'antigravity' ? 'agy-cli' : isVelaRow ? 'vela-cli' : effectiveRecord.kind === 'api-key' ? 'api-key' : 'cloud-aksk',
       }, {
         spendMode: outcome.spendMode ?? adapter.meta.spendMode,
       });

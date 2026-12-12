@@ -1,4 +1,5 @@
 import { hasOfficialAgyCli, resolveAgyBinary } from './adapters/antigravity.js';
+import { hasOfficialVelaCli, resolveVelaBinary } from './adapters/opendesign-cli.js';
 import { PROVIDER_ORDER } from './providers.js';
 import { BalanceError, resolveBaseUrl } from './result.js';
 
@@ -44,6 +45,9 @@ export async function describeAllCredentials(ctx, adapters, config) {
     let region;
     let agyPath;
     let proxyUrl;
+    let velaPath;
+    let workspaceId;
+    let modelId;
     if (info?.configured) {
       const record = await ctx.credentials.readRecord(key);
       if (record?.kind === 'api-key') {
@@ -53,11 +57,19 @@ export async function describeAllCredentials(ctx, adapters, config) {
         region = typeof record.payload.region === 'string' ? record.payload.region : undefined;
         agyPath = typeof record.payload.agyPath === 'string' ? record.payload.agyPath : undefined;
         proxyUrl = typeof record.payload.proxyUrl === 'string' ? record.payload.proxyUrl : undefined;
+        velaPath = typeof record.payload.velaPath === 'string' ? record.payload.velaPath : undefined;
+        workspaceId = typeof record.payload.workspaceId === 'string' ? record.payload.workspaceId : undefined;
+        modelId = typeof record.payload.modelId === 'string' ? record.payload.modelId : undefined;
       }
     }
-    const autoDetected = id === 'antigravity' && !info?.configured && hasOfficialAgyCli(undefined, config);
-    if (autoDetected && !agyPath) {
+    const autoDetected =
+      (id === 'antigravity' && !info?.configured && hasOfficialAgyCli(undefined, config)) ||
+      (id === 'opendesign' && !info?.configured && hasOfficialVelaCli(undefined, config));
+    if (autoDetected && !agyPath && id === 'antigravity') {
       agyPath = resolveAgyBinary(undefined, config) || undefined;
+    }
+    if (autoDetected && !velaPath && id === 'opendesign') {
+      velaPath = resolveVelaBinary(undefined, config) || undefined;
     }
     rows.push({
       id,
@@ -73,6 +85,9 @@ export async function describeAllCredentials(ctx, adapters, config) {
       region,
       agyPath,
       proxyUrl,
+      velaPath,
+      workspaceId,
+      modelId,
     });
   }
   return rows;
@@ -130,6 +145,28 @@ export async function saveProviderCredential(ctx, id, adapter, input) {
       const payload = { source: 'agy-cli' };
       if (agyPath) payload.agyPath = agyPath;
       if (proxyUrl) payload.proxyUrl = proxyUrl;
+      return { kind: 'grant', payload };
+    }
+
+    if (id === 'opendesign' || id === 'opendesign-plan') {
+      const prevVela = current?.kind === 'grant' && current.payload && typeof current.payload === 'object'
+        ? current.payload
+        : {};
+      const pick = (field) => {
+        const next = typeof input[field] === 'string' ? input[field].trim() : '';
+        if (next) return next;
+        return typeof prevVela[field] === 'string' ? prevVela[field].trim() : '';
+      };
+      const finalWorkspaceId = pick('workspaceId');
+      if (id === 'opendesign-plan' && !finalWorkspaceId) {
+        throw new BalanceError('unsupported', 'WORKSPACE_REQUIRED', 'OpenDesign Coding Plan 需要填写工作空间 ID', false);
+      }
+      const payload = { source: 'vela-cli' };
+      const finalVelaPath = pick('velaPath');
+      const finalModelId = pick('modelId');
+      if (finalVelaPath) payload.velaPath = finalVelaPath;
+      if (finalWorkspaceId) payload.workspaceId = finalWorkspaceId;
+      if (finalModelId) payload.modelId = finalModelId;
       return { kind: 'grant', payload };
     }
 

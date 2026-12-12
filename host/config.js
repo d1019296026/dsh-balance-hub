@@ -33,6 +33,7 @@ export function normalizeConfig(raw) {
     lowBalanceThreshold: Math.max(0, typeof cfg.lowBalanceThreshold === 'number' && Number.isFinite(cfg.lowBalanceThreshold) ? cfg.lowBalanceThreshold : 10),
     disabledProviders,
     ...(Object.prototype.hasOwnProperty.call(cfg, 'antigravityCliBin') ? { antigravityCliBin: cfg.antigravityCliBin } : {}),
+    ...(Object.prototype.hasOwnProperty.call(cfg, 'opendesignCliBin') ? { opendesignCliBin: cfg.opendesignCliBin } : {}),
     ...(typeof cfg.scheduleFilePath === 'string' && cfg.scheduleFilePath.trim() ? { scheduleFilePath: cfg.scheduleFilePath.trim() } : {}),
     ...(typeof cfg.preferencesFilePath === 'string' && cfg.preferencesFilePath.trim()
       ? { preferencesFilePath: cfg.preferencesFilePath.trim() }
